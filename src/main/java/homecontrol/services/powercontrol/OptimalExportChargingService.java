@@ -2,6 +2,7 @@ package homecontrol.services.powercontrol;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
+import java.time.LocalDateTime;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -42,7 +43,15 @@ public class OptimalExportChargingService {
 
         //if battery soc below 80% -> add 800W fictional grid usage minus what the battery is already using to allow for 800W battery charging
         if (homeBatterySoC < 80) {
-            gridPowerW = gridPowerW + 800 - Math.max(homeBatteryPowerW, 0);
+            int hourOfDay = LocalDateTime.now().getHour();
+            int forHomeBatteryCharging = 800;
+            if (hourOfDay < 9) {
+                forHomeBatteryCharging = 200;
+            } else if (hourOfDay < 14) {
+                forHomeBatteryCharging = 400;
+            }
+            log.log(Level.INFO, "leaving room for home battery charging "+forHomeBatteryCharging+"W");
+            gridPowerW = gridPowerW + forHomeBatteryCharging - Math.max(homeBatteryPowerW, 0);
         }
 
         if (gridPowerW <= 0) {

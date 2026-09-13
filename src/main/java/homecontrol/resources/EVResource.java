@@ -4,6 +4,7 @@ package homecontrol.resources;
 import homecontrol.metrics.MetricsService;
 import homecontrol.services.ev.EVException;
 import homecontrol.services.ev.ElectricVehicle;
+import homecontrol.services.powercontrol.PowerControlService;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import jakarta.ws.rs.GET;
@@ -28,6 +29,9 @@ public class EVResource {
 
     @Inject
     MetricsService metricsService;
+
+    @Inject
+    PowerControlService powerControlService;
 
     @GET
     @Path("chargeport/open")
@@ -64,6 +68,13 @@ public class EVResource {
     public String debugtesla() throws EVException {
         tesla.debug();
         return "ok";
+    }
+
+    @GET
+    @Path("refreshstate")
+    @Produces(MediaType.TEXT_PLAIN)
+    public String refreshstate() throws EVException {
+        return "changed = "+powerControlService.refreshChargerState();
     }
 
 

@@ -17,6 +17,7 @@
             <a href="/index.html">Dashboard</a>
             <a href="/details.html">Stats</a>
             <a href="/config" class="active">Config</a>
+            <a href="/ev/refreshstate">Refresh</a>
         </nav>
     </div>
 
@@ -36,6 +37,8 @@
                 <h2>Charging power settings</h2>
                 <div class="charging-power-settings">
                    <select name="batteryLevelX">
+                        <option value="10"{#if batteryLevelX == 10} selected="selected"{/if}>10%</option>
+                        <option value="20"{#if batteryLevelX == 20} selected="selected"{/if}>20%</option>
                         <option value="30"{#if batteryLevelX == 30} selected="selected"{/if}>30%</option>
                         <option value="40"{#if batteryLevelX == 40} selected="selected"{/if}>40%</option>
                         <option value="50"{#if batteryLevelX == 50} selected="selected"{/if}>50%</option>
@@ -48,6 +51,8 @@
                         <option value="95"{#if batteryLevelX == 95} selected="selected"{/if}>95%</option>
                         <option value="100"{#if batteryLevelX == 100} selected="selected"{/if}>100%</option>
                 </select>           <select name="batteryLevelY">
+                        <option value="10"{#if batteryLevelY == 10} selected="selected"{/if}>10%</option>
+                        <option value="20"{#if batteryLevelY == 20} selected="selected"{/if}>20%</option>
                         <option value="30"{#if batteryLevelY == 30} selected="selected"{/if}>30%</option>
                         <option value="40"{#if batteryLevelY == 40} selected="selected"{/if}>40%</option>
                         <option value="50"{#if batteryLevelY == 50} selected="selected"{/if}>50%</option>

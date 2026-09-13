@@ -60,6 +60,11 @@ public class PowerControlService {
 
     boolean reportChargeLimit = false;
 
+    public boolean refreshChargerState() {
+        Charger.State state = charger.getCurrentState(StateRefresh.REFRESH_ALWAYS);
+        return evControlService.handleChargerState(state);
+    }
+
     @Scheduled(every = "1m", concurrentExecution = SKIP)
     public void controlEVCharging() {
         try {
