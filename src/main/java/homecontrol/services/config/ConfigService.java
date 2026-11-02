@@ -77,7 +77,7 @@ public class ConfigService {
     @ConfigProperty(name = "tariff")
     Optional<Map<String, String>> tariffConfig;
 
-    @ConfigProperty(name = "enabledNotificationTypes", defaultValue = "ERROR,INFO,SUMMARY,PEAK_WARNING,DEBUG")
+    @ConfigProperty(name = "enabledNotificationTypes", defaultValue = "ERROR,INFO,IMPORTANT,WARNING,DEBUG")
     Optional<String> enabledNotificationTypesRaw;
 
     private Set<NotificationType> enabledNotificationTypes;
