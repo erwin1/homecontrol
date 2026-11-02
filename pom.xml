@@ -119,9 +119,12 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <version>${surefire-plugin.version}</version>
         <configuration>
+          <!-- Run tests outside the project root so the real .env and config/ are never loaded or written -->
+          <workingDirectory>${project.build.directory}/test-workdir</workingDirectory>
           <systemPropertyVariables>
             <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
             <maven.home>${maven.home}</maven.home>
+            <METRICSLOGGER_DATA>${project.build.testOutputDirectory}/metrics-data</METRICSLOGGER_DATA>
           </systemPropertyVariables>
         </configuration>
       </plugin>

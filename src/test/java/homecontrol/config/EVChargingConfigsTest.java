@@ -3,13 +3,11 @@ package homecontrol.config;
 import homecontrol.services.config.EVChargingConfigs;
 import homecontrol.services.config.EVChargingStrategy;
 import homecontrol.services.config.TimeType;
-import io.quarkus.test.junit.QuarkusTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@QuarkusTest
 public class EVChargingConfigsTest {
 
     private EVChargingConfigs configs;
@@ -43,8 +41,8 @@ public class EVChargingConfigsTest {
     @Test
     public void test3() {
         assertEquals(EVChargingStrategy.Type.EXP_OPT1, configs.getEVChargingStrategy(74, TimeType.OFF).getType());
-        assertEquals(500, configs.getEVChargingStrategy(50, TimeType.OFF).getMinPowerExportW());
-        assertEquals(100, configs.getEVChargingStrategy(50, TimeType.OFF).getMinSolarYieldW());
+        assertEquals(500, configs.getEVChargingStrategy(74, TimeType.OFF).getMinPowerExportW());
+        assertEquals(100, configs.getEVChargingStrategy(74, TimeType.OFF).getMinSolarYieldW());
     }
 
     @Test

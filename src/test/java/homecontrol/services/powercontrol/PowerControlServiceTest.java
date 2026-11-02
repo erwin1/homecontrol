@@ -53,7 +53,6 @@ public class PowerControlServiceTest {
 
     @BeforeEach
     public void beforeEach() {
-        Mockito.clearInvocations();
         Mockito.when(detailedMetricsService.getRecentExport(Mockito.anyInt())).thenReturn(BigDecimal.ZERO);
         Mockito.when(detailedMetricsService.getRecentImport(Mockito.anyInt())).thenReturn(BigDecimal.valueOf(1000));
     }
@@ -156,7 +155,6 @@ public class PowerControlServiceTest {
         checkChargingStartedAt(20);
 
         int avg = (4500-1000+500)/60*4;
-        System.out.println("avg = " + avg);
 
         Mockito.clearInvocations(evControlService);
         presetState(ZonedDateTime.parse("2023-10-28T11:01:00+02:00"), 1000, 500, 4500, avg, 50, 4000);
@@ -263,7 +261,6 @@ public class PowerControlServiceTest {
         evState.setCharging_state(powerUsageEVCharging > 0 ? "Charging" : "Stopped");
         evState.setBattery_level(currentBatteryLevel);
         evState.setCharge_amps(powerUsageEVCharging / activeVoltage);
-        System.out.println("evState = " + evState.getCharge_amps());
 
         Mockito.when(evControlService.getCurrentState(Mockito.any())).thenReturn(evState);
 

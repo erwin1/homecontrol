@@ -1,5 +1,6 @@
 package homecontrol.metrics;
 
+import homecontrol.services.notications.NotificationService;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -23,6 +24,8 @@ public class MetricsServiceTest {
 
     @InjectMock
     private MetricsLogger metricsLogger;
+    @InjectMock
+    private NotificationService notificationService;
 
     @Inject
     private MetricsService metricsService;
@@ -38,55 +41,34 @@ public class MetricsServiceTest {
     @Test
     public void testEVPerHour() throws IOException {
         List<CombinedMetrics> metrics = metricsService.getCombinedMetrics(startTS, startTS.plusDays(2).minusSeconds(1), "hour");
-        for(CombinedMetrics m : metrics) {
-            System.out.println(m.getTimestamp()+" "+m.getEvt1()+" "+m.getEvt2()+" "+m.getEV());
-        }
         CombinedMetrics totals = metricsService.calculateTotals(metrics);
 
-        System.out.println("totals 1 = " + totals.getEvt1());
-        System.out.println("totals 2 = " + totals.getEvt2());
-        System.out.println("totals = " + totals.getEV());
-
         assertEquals(48, metrics.size());
-        assertEquals(totals.getEvt1(), new BigDecimal("6"));
-        assertEquals(totals.getEvt2(), new BigDecimal("3.6"));
-        assertEquals(totals.getEV(), new BigDecimal("9.6"));
+        assertEquals(new BigDecimal("6"), totals.getEvt1());
+        assertEquals(new BigDecimal("3.6"), totals.getEvt2());
+        assertEquals(new BigDecimal("9.6"), totals.getEV());
     }
 
     @Test
     public void testEVPerDay() throws IOException {
         List<CombinedMetrics> metrics = metricsService.getCombinedMetrics(startTS, startTS.plusDays(2).minusSeconds(1), "day");
-        for(CombinedMetrics m : metrics) {
-            System.out.println(m.getTimestamp()+" "+m.getEvt1()+" "+m.getEvt2()+" "+m.getEV());
-        }
         CombinedMetrics totals = metricsService.calculateTotals(metrics);
 
-        System.out.println("totals 1 = " + totals.getEvt1());
-        System.out.println("totals 2 = " + totals.getEvt2());
-        System.out.println("totals = " + totals.getEV());
-
         assertEquals(2, metrics.size());
-        assertEquals(totals.getEvt1(), new BigDecimal("6"));
-        assertEquals(totals.getEvt2(), new BigDecimal("3.6"));
-        assertEquals(totals.getEV(), new BigDecimal("9.6"));
+        assertEquals(new BigDecimal("6"), totals.getEvt1());
+        assertEquals(new BigDecimal("3.6"), totals.getEvt2());
+        assertEquals(new BigDecimal("9.6"), totals.getEV());
     }
 
     @Test
     public void testEVPerMonth() throws IOException {
         List<CombinedMetrics> metrics = metricsService.getCombinedMetrics(startTS, startTS.plusMonths(1).minusSeconds(1), "month");
-        for(CombinedMetrics m : metrics) {
-            System.out.println(m.getTimestamp()+" "+m.getEvt1()+" "+m.getEvt2()+" "+m.getEV());
-        }
         CombinedMetrics totals = metricsService.calculateTotals(metrics);
 
-        System.out.println("totals 1 = " + totals.getEvt1());
-        System.out.println("totals 2 = " + totals.getEvt2());
-        System.out.println("totals = " + totals.getEV());
-
         assertEquals(1, metrics.size());
-        assertEquals(totals.getEvt1(), new BigDecimal("69"));
-        assertEquals(totals.getEvt2(), new BigDecimal("79.8"));
-        assertEquals(totals.getEV(), new BigDecimal("148.8"));
+        assertEquals(new BigDecimal("69"), totals.getEvt1());
+        assertEquals(new BigDecimal("79.8"), totals.getEvt2());
+        assertEquals(new BigDecimal("148.8"), totals.getEV());
     }
 
     @Test
@@ -95,8 +77,8 @@ public class MetricsServiceTest {
         assertEquals(31, list.size());
         int t1 = list.stream().mapToInt(m -> m.getValuet1().multiply(BigDecimal.valueOf(1000)).intValue()).sum();
         int t2 = list.stream().mapToInt(m -> m.getValuet2().multiply(BigDecimal.valueOf(1000)).intValue()).sum();
-        assertEquals(BigDecimal.valueOf(t1).divide(BigDecimal.valueOf(1000)), new BigDecimal("69"));
-        assertEquals(BigDecimal.valueOf(t2).divide(BigDecimal.valueOf(1000)), new BigDecimal("79.8"));
+        assertEquals(new BigDecimal("69"), BigDecimal.valueOf(t1).divide(BigDecimal.valueOf(1000)));
+        assertEquals(new BigDecimal("79.8"), BigDecimal.valueOf(t2).divide(BigDecimal.valueOf(1000)));
     }
 
     @Test
@@ -106,7 +88,7 @@ public class MetricsServiceTest {
         int t1 = list.stream().mapToInt(m -> m.getValuet1().multiply(BigDecimal.valueOf(1000)).intValue()).sum();
         int t2 = list.stream().mapToInt(m -> m.getValuet2().multiply(BigDecimal.valueOf(1000)).intValue()).sum();
 
-        assertEquals(BigDecimal.valueOf(t1+t2).divide(BigDecimal.valueOf(1000)), new BigDecimal("12.4"));
+        assertEquals(new BigDecimal("12.4"), BigDecimal.valueOf(t1+t2).divide(BigDecimal.valueOf(1000)));
     }
 
     @Test
@@ -115,7 +97,7 @@ public class MetricsServiceTest {
         assertEquals(31, list.size());
         int t1 = list.stream().mapToInt(m -> m.getValuet1().multiply(BigDecimal.valueOf(1000)).intValue()).sum();
         int t2 = list.stream().mapToInt(m -> m.getValuet2().multiply(BigDecimal.valueOf(1000)).intValue()).sum();
-        assertEquals(BigDecimal.valueOf(t1+t2).divide(BigDecimal.valueOf(1000)), new BigDecimal("3.1"));
+        assertEquals(new BigDecimal("3.1"), BigDecimal.valueOf(t1+t2).divide(BigDecimal.valueOf(1000)));
     }
 
     private List<Metrics> createList() {
@@ -125,7 +107,6 @@ public class MetricsServiceTest {
         while(ts.isBefore(endTS)) {
             BigDecimal v = new BigDecimal("0.1");
             String label = null;
-//            System.out.println("HOUR = "+ts.getHour());
             if (ts.getHour() == 13 && ts.getMinute() == 0) {
                 label = "label2";
             } else if (ts.getHour() == 12 || ts.getHour() == 14) {

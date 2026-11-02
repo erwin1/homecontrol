@@ -1,31 +1,26 @@
 package homecontrol.impl.hwep1;
 
-import io.quarkus.test.junit.QuarkusTest;
-import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@QuarkusTest
 public class HWEP1ClientTest {
-    @Inject
-    private HWEP1Client hwep1Client;
+    private final HWEP1Client hwep1Client = new HWEP1Client();
 
     @Test
     public void test1() {
         Telegram telegram = hwep1Client.parseTelegram(body);
         assertEquals("231104110912", telegram.getTimestamp());
-        assertTrue(new BigDecimal("4233.767").equals(telegram.getTotal_power_export_t1_kwh()));
-        assertTrue(new BigDecimal("4287.179").equals(telegram.getTotal_power_import_t1_kwh()));
-        assertTrue(new BigDecimal("1314.651").equals(telegram.getTotal_power_export_t2_kwh()));
-        assertTrue(new BigDecimal("9813.372").equals(telegram.getTotal_power_import_t2_kwh()));
-        assertTrue(new BigDecimal("2127.995").equals(telegram.getTotal_gas_m3()));
-        assertTrue(new BigDecimal("5548.418").equals(telegram.getTotal_power_export_kwh()));
-        assertTrue(new BigDecimal("14100.551").equals(telegram.getTotal_power_import_kwh()), telegram.getTotal_power_import_kwh()+"x");
-        assertTrue(new BigDecimal("228.5").equals(telegram.getActive_voltage_v()));
+        assertEquals(new BigDecimal("4233.767"), telegram.getTotal_power_export_t1_kwh());
+        assertEquals(new BigDecimal("4287.179"), telegram.getTotal_power_import_t1_kwh());
+        assertEquals(new BigDecimal("1314.651"), telegram.getTotal_power_export_t2_kwh());
+        assertEquals(new BigDecimal("9813.372"), telegram.getTotal_power_import_t2_kwh());
+        assertEquals(new BigDecimal("2127.995"), telegram.getTotal_gas_m3());
+        assertEquals(new BigDecimal("5548.418"), telegram.getTotal_power_export_kwh());
+        assertEquals(new BigDecimal("14100.551"), telegram.getTotal_power_import_kwh());
+        assertEquals(new BigDecimal("228.5"), telegram.getActive_voltage_v());
         assertEquals(777, telegram.getActive_power_import_w());
         assertEquals(0, telegram.getActive_power_export_w());
         assertEquals(325, telegram.getActive_power_average_w());

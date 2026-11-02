@@ -3,8 +3,6 @@ package homecontrol.services.powercontrol;
 import homecontrol.services.config.EVChargingStrategy;
 import homecontrol.services.ev.EVException;
 import homecontrol.services.powermeter.ActivePower;
-import io.quarkus.test.junit.QuarkusTest;
-import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -13,14 +11,11 @@ import java.time.ZonedDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@QuarkusTest
 public class PowerCalculatorTest {
 
-    @Inject
-    private OptimalExportChargingService optimalExportChargingService;
+    private final OptimalExportChargingService optimalExportChargingService = new OptimalExportChargingService();
     
-    @Inject
-    PowerCalculator powerCalculator;
+    private final PowerCalculator powerCalculator = new PowerCalculator();
     EVChargingStrategy exp = new EVChargingStrategy(EVChargingStrategy.Type.EXP);
     EVChargingStrategy max = new EVChargingStrategy(EVChargingStrategy.Type.MAX);
     EVChargingStrategy maxOpt = new EVChargingStrategy(EVChargingStrategy.Type.MAX_OPT);
@@ -99,8 +94,13 @@ public class PowerCalculatorTest {
         assertEquals(5, powerCalculator.calculateOptimalChargingA(
                 expOpt2, activePower("05:05:11", 100, 0), -800, 100, defaultMonthlyPeak, 1000, 1100,  minimumChargingA, optimalExportChargingService
         ));
-        assertEquals(5, powerCalculator.calculateOptimalChargingA(//TODO 0!?!?!?!
+        // import (100W grid + 800W from battery) persists: :10 holds (flag1), :11 drops to min (hold 1/2),
+        // :12 holds at min (hold 2/2), :13 hold exhausted -> stop
+        assertEquals(5, powerCalculator.calculateOptimalChargingA(
                 expOpt2, activePower("05:05:12", 100, 0), -800, 100, defaultMonthlyPeak, 1000, 1100,  minimumChargingA, optimalExportChargingService
+        ));
+        assertEquals(0, powerCalculator.calculateOptimalChargingA(
+                expOpt2, activePower("05:05:13", 100, 0), -800, 100, defaultMonthlyPeak, 1000, 1100,  minimumChargingA, optimalExportChargingService
         ));
     }
 

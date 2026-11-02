@@ -153,7 +153,7 @@ public class PowerPeakServiceTest {
     private void mockEstimate(String time, int activePower, int activePowerAvg, int charging) {
         ZonedDateTime zonedDateTime = ZonedDateTime.parse("2023-10-28T"+time+"+02:00");
 
-        QuarkusMock.installMockForType(Clock.fixed(Instant.parse("2023-10-23T"+time+"+02:00"), ZoneId.systemDefault()), Clock.class);
+        QuarkusMock.installMockForType(Clock.fixed(zonedDateTime.toInstant(), ZoneId.systemDefault()), Clock.class);
         if (charging == 0) {
             when(charger.getCurrentState(Mockito.any())).thenReturn(new ChargerState().setState(ChargerState.State.NotConnected));
         } else {
