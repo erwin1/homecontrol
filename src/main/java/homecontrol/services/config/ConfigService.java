@@ -68,6 +68,9 @@ public class ConfigService {
     @ConfigProperty(name = "mode")
     Mode currentMode;
 
+    @ConfigProperty(name = "batteryMode")
+    BatteryMode batteryMode;
+
     @ConfigProperty(name = "minimumChargingA")
     int minimumChargingA;
 
@@ -104,6 +107,15 @@ public class ConfigService {
 
     public void setCurrentMode(Mode currentMode) {
         this.currentMode = currentMode;
+    }
+
+    public BatteryMode getBatteryMode() {
+        return batteryMode;
+    }
+
+    public ConfigService setBatteryMode(BatteryMode batteryMode) {
+        this.batteryMode = batteryMode;
+        return this;
     }
 
     public int getMax15minPeak() {
@@ -354,6 +366,7 @@ public class ConfigService {
             properties.setProperty("peakstrategy", String.valueOf(peakStrategy));
             properties.setProperty("minimumChargingA", String.valueOf(minimumChargingA));
             properties.setProperty("mode", String.valueOf(currentMode));
+            properties.setProperty("batteryMode", String.valueOf(batteryMode));
             properties.setProperty("enabledNotificationTypes",
                     enabledNotificationTypes.stream().map(Enum::name).collect(Collectors.joining(",")));
             properties.stringPropertyNames().stream()

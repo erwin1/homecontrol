@@ -81,7 +81,7 @@ public class PowerCalculatorTest {
         assertEquals(6, powerCalculator.calculateOptimalChargingA(
                 expOpt2, activePower("05:05:05", -500+800, 0), 800, 100, defaultMonthlyPeak, 3000, 1500,  minimumChargingA, optimalExportChargingService
         ));
-        assertEquals(5, powerCalculator.calculateOptimalChargingA(
+        assertEquals(9, powerCalculator.calculateOptimalChargingA(
                 expOpt2, activePower("05:05:06", 1500+800, 0), 800, 100, defaultMonthlyPeak, 1000, 2000,  minimumChargingA, optimalExportChargingService
         ));
         assertEquals(5, powerCalculator.calculateOptimalChargingA(

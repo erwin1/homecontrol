@@ -2,16 +2,15 @@ package homecontrol.services.powercontrol;
 
 import homecontrol.metrics.MetricsLogger;
 import homecontrol.services.config.ConfigService;
-import homecontrol.services.ev.Charger;
-import homecontrol.services.ev.EVException;
-import homecontrol.services.ev.EVState;
-import homecontrol.services.ev.ElectricVehicle;
+import homecontrol.services.ev.*;
 import homecontrol.services.notications.NotificationService;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import org.junit.jupiter.api.Test;
+
+import java.time.ZonedDateTime;
 
 import static org.mockito.Mockito.*;
 
@@ -80,9 +79,9 @@ public class EVControlServiceTest {
         when(tesla.getCurrentState(any())).thenReturn(teslaState);
         when(volvo.getCurrentState(any())).thenReturn(volvoState);
         if (power > 0) {
-            evControlService.handleChargerState(Charger.State.InProgress);
+            evControlService.handleChargerState(new ChargerState().setState(ChargerState.State.InProgress).setTimestamp(ZonedDateTime.now()));
         } else {
-            evControlService.handleChargerState(Charger.State.Waiting);
+            evControlService.handleChargerState(new ChargerState().setState(ChargerState.State.Waiting).setTimestamp(ZonedDateTime.now()));
         }
         when(configService.getMinimumChargingA()).thenReturn(6);
     }

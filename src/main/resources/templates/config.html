@@ -34,6 +34,16 @@
             </div>
 
             <div class="config-card">
+                <div class="form-group">
+                    <label for="batteryMode">Battery Mode:</label>
+                    <select name="batteryMode" id="batteryMode">
+                        <option{#if batteryMode.toString() == "ZERO"} selected="selected"{/if}>ZERO</option>
+                        <option{#if batteryMode.toString() == "HOLD_ON_GRID_CHARGING"} selected="selected"{/if}>HOLD_ON_GRID_CHARGING</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="config-card">
                 <h2>Charging power settings</h2>
                 <div class="charging-power-settings">
                    <select name="batteryLevelX">

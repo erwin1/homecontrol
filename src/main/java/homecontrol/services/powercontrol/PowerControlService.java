@@ -8,6 +8,7 @@ import homecontrol.services.config.Mode;
 import homecontrol.services.config.TimeType;
 import homecontrol.services.ev.Charger;
 
+import homecontrol.services.ev.ChargerState;
 import homecontrol.services.ev.EVState;
 import homecontrol.services.ev.StateRefresh;
 import homecontrol.services.notications.NotificationType;
@@ -61,7 +62,7 @@ public class PowerControlService {
     boolean reportChargeLimit = false;
 
     public boolean refreshChargerState() {
-        Charger.State state = charger.getCurrentState(StateRefresh.REFRESH_ALWAYS);
+        ChargerState state = charger.getCurrentState(StateRefresh.REFRESH_ALWAYS);
         return evControlService.handleChargerState(state);
     }
 
@@ -70,16 +71,17 @@ public class PowerControlService {
         try {
             if (configService.getCurrentMode().equals(Mode.OFF)) {
                 LOGGER.log(Level.INFO, "mode is OFF");
-                batteryControlService.reset();
+                batteryControlService.onChargeEvent(BatteryControlService.ChargeEvent.NO_CHARGING);
                 return;
             }
             //STAP 0
-            Charger.State state = charger.getCurrentState(StateRefresh.REFRESH_ALWAYS);
-            boolean changedChargerState = evControlService.handleChargerState(state);
-            if (state.equals(Charger.State.NotConnected)) {
+            ChargerState chargerState = charger.getCurrentState(StateRefresh.REFRESH_ALWAYS);
+            LOGGER.fine("chargerState = "+chargerState.getState()+" timestamp = "+chargerState.getTimestamp());
+            boolean changedChargerState = evControlService.handleChargerState(chargerState);
+            if (chargerState.getState().equals(ChargerState.State.NotConnected)) {
                 reportChargeLimit = false;
                 LOGGER.log(Level.INFO, "Charger Not Connected");
-                batteryControlService.reset();
+                batteryControlService.onChargeEvent(BatteryControlService.ChargeEvent.NO_CHARGING);
                 return;
             }
 
@@ -92,7 +94,7 @@ public class PowerControlService {
                     reportChargeLimit = true;
                     notificationService.sendNotification(NotificationType.IMPORTANT, evControlService.getConnectedVehicle().getName()+ " fully charged");
                 }
-                batteryControlService.reset();
+                batteryControlService.onChargeEvent(BatteryControlService.ChargeEvent.NO_CHARGING);
                 return;
             }
 
@@ -125,11 +127,6 @@ public class PowerControlService {
 
             LOGGER.info("EV STRATEGY "+evChargingStrategy +" "+tuple.getItem4().getPermissions());
             batteryControlService.set(tuple.getItem4());
-            if (evChargingStrategy.getType().equals(EVChargingStrategy.Type.MAX) || evChargingStrategy.getType().equals(EVChargingStrategy.Type.MAX_OPT)) {
-                batteryControlService.disableDischarging();
-            } else {
-                batteryControlService.reset();
-            }
 
             int chargeAmps = powerCalculator.calculateOptimalChargingA(evChargingStrategy,
                     tuple.getItem1(),
@@ -140,6 +137,17 @@ public class PowerControlService {
                     tuple.getItem3(),
                     configService.getMinimumChargingA(),
                     optimalExportChargingService);
+
+            if (evChargingStrategy.getType().equals(EVChargingStrategy.Type.MAX) || evChargingStrategy.getType().equals(EVChargingStrategy.Type.MAX_OPT)) {
+                if (chargeAmps == 0) {
+                    //max charging configured, but has to stop. allow home battery discharging
+                    batteryControlService.enableTemporaryBoost();
+                }
+                batteryControlService.onChargeEvent(BatteryControlService.ChargeEvent.FROM_GRID);
+            } else {
+                batteryControlService.onChargeEvent(BatteryControlService.ChargeEvent.FROM_PV);
+            }
+
 
             //STAP 4
             evControlService.changeCharging(chargeAmps, tuple.getItem1().getActiveVoltage().setScale(0, RoundingMode.HALF_UP).intValue());

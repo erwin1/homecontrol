@@ -3,6 +3,7 @@ package homecontrol.services.powercontrol;
 import homecontrol.services.config.ConfigService;
 import homecontrol.services.config.PeakStrategy;
 import homecontrol.services.ev.Charger;
+import homecontrol.services.ev.ChargerState;
 import homecontrol.services.ev.StateRefresh;
 import homecontrol.services.notications.NotificationType;
 import homecontrol.services.notications.NotificationService;
@@ -34,6 +35,8 @@ public class PowerPeakService {
     private Charger charger;
     @Inject
     private NotificationService notificationService;
+    @Inject
+    BatteryControlService batteryControlService;
 
     @Inject
     private Clock clock;
@@ -103,6 +106,7 @@ public class PowerPeakService {
                         estimatedPeakW);
                 LOGGER.log(Level.SEVERE, message);
                 notificationService.sendNotification(NotificationType.WARNING, message);
+                batteryControlService.enableTemporaryBoost();
             }
         }
     }
@@ -119,7 +123,7 @@ public class PowerPeakService {
     Tuple3<Integer,ActivePower,Integer> estimatePeakInCurrentPeriod() {
         ActivePower activePower = electricalPowerMeter.getActivePower().await().atMost(Duration.ofSeconds(10));
         int chargingW = 0;
-        if (charger.getCurrentState(StateRefresh.CACHED).equals(Charger.State.InProgress)) {
+        if (charger.getCurrentState(StateRefresh.CACHED).getState().equals(ChargerState.State.InProgress)) {
             chargingW = charger.getActivePowerW().await().atMost(Duration.ofSeconds(10));
         }
         return Tuple3.of(estimatePeakInCurrentPeriod(activePower, chargingW), activePower, chargingW);

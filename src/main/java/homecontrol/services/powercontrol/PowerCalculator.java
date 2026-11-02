@@ -26,6 +26,11 @@ public class PowerCalculator {
 
         int currentPowerFromGridW = activePower.getActivePower() > 0 ? activePower.getActivePower() : 0;
         int currentPowerToGridW = activePower.getActivePower() < 0 ? -activePower.getActivePower() : 0;
+        if (homeBatteryPowerW < 0) {
+            currentPowerFromGridW += Math.abs(homeBatteryPowerW);
+        } else {
+            currentPowerToGridW += homeBatteryPowerW;
+        }
 
         double estimateRemainingUsageInPeriodWh = (currentPowerFromGridW / 3600. * remainingTimeInSec);
         double estimateRemainingInjectionInPeriodWh = (currentPowerToGridW / 3600. * remainingTimeInSec);

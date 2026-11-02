@@ -1,15 +1,11 @@
 package homecontrol.resources;
 
 import homecontrol.metrics.ReportConfig;
-import homecontrol.services.config.ConfigService;
-import homecontrol.services.config.EVChargingStrategy;
-import homecontrol.services.config.Mode;
-import homecontrol.services.config.PeakStrategy;
+import homecontrol.services.config.*;
 import homecontrol.services.ev.Charger;
 import homecontrol.services.notications.NotificationType;
 import homecontrol.services.powercontrol.PowerPeakService;
 import homecontrol.services.powermeter.ElectricalPowerMeter;
-import homecontrol.services.powermeter.HomeBatteryPowerMeter;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import jakarta.inject.Inject;
@@ -48,6 +44,7 @@ public class ConfigResource {
     public TemplateInstance config() {
         return config
                 .data("mode", configService.getCurrentMode())
+                .data("batteryMode", configService.getBatteryMode())
                 .data("max15minpeak", configService.getMax15minPeak())
                 .data("actualmax15minpeak", powerPeakService.getCurrentMonth15minPeak())
                 .data("min15minpeak", configService.getMin15minPeak())
@@ -90,13 +87,15 @@ public class ConfigResource {
                                @FormParam("o1") EVChargingStrategy.Type o1,
                                @FormParam("o2") EVChargingStrategy.Type o2,
                                @FormParam("o3") EVChargingStrategy.Type o3,
-                               @FormParam("notificationTypes") List<NotificationType> notificationTypes
+                               @FormParam("notificationTypes") List<NotificationType> notificationTypes,
+                               @FormParam("batteryMode")BatteryMode batteryMode
                                ) {
         if (mode.equals(Mode.OFF) && configService.getCurrentMode().equals(Mode.ON)) {
             //when turned off, make sure to set default settings to the charger
             charger.changeChargingAmps(32, 230);
         }
         configService.setCurrentMode(mode);
+        configService.setBatteryMode(batteryMode);
         configService.setBatteryLevelX(batteryLevelX);
         configService.setBatteryLevelY(batteryLevelY);
         configService.setPeakStrategy(peakStrategy);

@@ -1,6 +1,7 @@
 package homecontrol.impl.sma;
 
 import homecontrol.services.ev.Charger;
+import homecontrol.services.ev.ChargerState;
 import homecontrol.services.ev.StateRefresh;
 import io.quarkus.cache.CacheResult;
 import io.smallrye.mutiny.Uni;
@@ -50,7 +51,7 @@ public class SMACharger implements Charger {
 
     private String token;
 
-    private State state;
+    private ChargerState state;
 
     private int activePowerW;
     private int currentChargingAmps;
@@ -113,14 +114,15 @@ public class SMACharger implements Charger {
      * This is a second (still unauthenticated) GET, so poll it on its own cadence
      * — session state changes far less often than active power.
      */
-    public Charger.State readChargeStateSEMP() {
+    public ChargerState readChargeStateSEMP() {
         try {
             Document doc = parse(httpGet("http://" + chargerIp + "/SEMP/Parameters"));
             String raw = parameterValue(doc, "Measurement.Operation.EVeh.ChaStt");
             if (raw.isEmpty()) {
                 throw new IllegalStateException("ChaStt channel not present in /SEMP/Parameters");
             }
-            return getState(Integer.parseInt(raw.trim()));
+            ZonedDateTime timestamp = ZonedDateTime.parse(parameterTimestamp(doc, "Parameter.Chrg.ChrgApv"));
+            return new ChargerState().setState(getState(Integer.parseInt(raw.trim()))).setTimestamp(timestamp);
         } catch (IOException e) {
             throw new UncheckedIOException("SEMP parameters read failed", e);
         } catch (InterruptedException e) {
@@ -133,11 +135,11 @@ public class SMACharger implements Charger {
         }
     }
 
-    private Charger.State getState(int tag) {
+    private ChargerState.State getState(int tag) {
         return switch (tag) {
-            case 200111 -> State.NotConnected;
-            case 200112 -> State.Waiting;
-            case 200113 -> State.InProgress;
+            case 200111 -> ChargerState.State.NotConnected;
+            case 200112 -> ChargerState.State.Waiting;
+            case 200113 -> ChargerState.State.InProgress;
             default -> null;
         };
     }
@@ -170,6 +172,17 @@ public class SMACharger implements Charger {
             Element p = (Element) params.item(i);
             if (channelId.equals(firstText(p, "channelId"))) {
                 return firstText(p, "value");
+            }
+        }
+        return "";
+    }
+
+    private static String parameterTimestamp(Document doc, String channelId) {
+        NodeList params = doc.getElementsByTagName("Parameter");
+        for (int i = 0; i < params.getLength(); i++) {
+            Element p = (Element) params.item(i);
+            if (channelId.equals(firstText(p, "channelId"))) {
+                return firstText(p, "timestamp");
             }
         }
         return "";
@@ -213,7 +226,7 @@ public class SMACharger implements Charger {
 
     @Override
     @Retry(maxRetries = 1, delay = 2, delayUnit = ChronoUnit.SECONDS)
-    public State getCurrentState(StateRefresh stateRefresh) {
+    public ChargerState getCurrentState(StateRefresh stateRefresh) {
         var state = switch (stateRefresh) {
             case CACHED_OR_NULL -> this.state;
             case CACHED -> {
@@ -340,7 +353,7 @@ public class SMACharger implements Charger {
         }
     }
 
-    public State getStateInternal() {
+    public ChargerState getStateInternal() {
         requestLock.lock();
         try {
             return readChargeStateSEMP();

@@ -210,7 +210,7 @@ public class MetricsService {
 
         metrics.setEvW(new BigDecimal(chargerW));
         metrics.setPvW(new BigDecimal(currentYield));
-        metrics.setEvConnected(!charger.getCurrentState(StateRefresh.CACHED).equals(Charger.State.NotConnected));
+        metrics.setEvConnected(!charger.getCurrentState(StateRefresh.CACHED).getState().equals(ChargerState.State.NotConnected));
         if (metrics.isEvConnected()) {
             ElectricVehicle connectedEv = evControlService.getConnectedVehicle();
             metrics.setEvConnectedName(connectedEv != null ? connectedEv.getName() : "Unknown");

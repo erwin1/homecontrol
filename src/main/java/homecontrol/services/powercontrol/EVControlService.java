@@ -31,7 +31,7 @@ public class EVControlService {
     @Inject
     private Charger charger;
 
-    private Charger.State storedChargerState;
+    private ChargerState storedChargerState;
     private ElectricVehicle connectedVehicle;
 
     private Integer currentPowerA;
@@ -78,28 +78,37 @@ public class EVControlService {
 
     }
 
-    public boolean handleChargerState(Charger.State newState) {
+    public boolean handleChargerState(ChargerState newChargerState) {
         //TODO tests
-        if (this.storedChargerState != null && !this.storedChargerState.equals(newState)) {
-            LOGGER.info("charger state changed to "+newState);
-            if (newState.equals(Charger.State.NotConnected)) {
+
+        if (storedChargerState != null && !storedChargerState.getTimestamp().equals(newChargerState.getTimestamp()) && !newChargerState.getState().equals(ChargerState.State.NotConnected)) {
+            LOGGER.info("Charger state timestamp differs from previous. "+newChargerState.getTimestamp()+" previous timestamp = "+storedChargerState.getTimestamp()+". Detect if connected vehicle changed.");
+            //special case: connected vehicle may have changed since the last check
+            detectConnectedVehicle();
+            this.storedChargerState = newChargerState;
+            return true;
+        }
+
+        if (this.storedChargerState != null && !this.storedChargerState.getState().equals(newChargerState.getState())) {
+            LOGGER.info("charger state changed to "+ newChargerState.getState());
+            if (newChargerState.getState().equals(ChargerState.State.NotConnected)) {
                 //not connected anymore
                 LOGGER.info("disable charging so it does not start automatically on next plug-in");
                 stopCharging();
                 connectedVehicle = null;
                 notificationService.sendNotification(NotificationType.IMPORTANT, "Vehicle disconnected");
-            } else if (storedChargerState.equals(Charger.State.NotConnected)) {
+            } else if (storedChargerState.getState().equals(ChargerState.State.NotConnected)) {
                 //previously not connected, so have to detect vehicle
                 detectConnectedVehicle();
             }
-            this.storedChargerState = newState;
+            this.storedChargerState = newChargerState;
             return true;
         } else if (storedChargerState == null) {
-            if (!newState.equals(Charger.State.NotConnected)) {
+            if (!newChargerState.getState().equals(ChargerState.State.NotConnected)) {
                 detectConnectedVehicle();
             }
         }
-        this.storedChargerState = newState;
+        this.storedChargerState = newChargerState;
         return false;
     }
 
@@ -113,7 +122,7 @@ public class EVControlService {
                 currentPowerA = powerA;
             }
         } else {
-            if (currentPowerA != null || storedChargerState.equals(Charger.State.InProgress)) {
+            if (currentPowerA != null || (storedChargerState != null && storedChargerState.getState().equals(ChargerState.State.InProgress))) {
                 stopCharging();
             }
         }

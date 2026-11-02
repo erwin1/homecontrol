@@ -4,6 +4,7 @@ import homecontrol.metrics.DetailedMetricsService;
 import homecontrol.metrics.MetricsLogger;
 import homecontrol.services.config.*;
 import homecontrol.services.ev.Charger;
+import homecontrol.services.ev.ChargerState;
 import homecontrol.services.ev.EVException;
 import homecontrol.services.ev.EVState;
 import homecontrol.services.notications.NotificationService;
@@ -245,12 +246,13 @@ public class PowerControlServiceTest {
 
     private void presetState(ZonedDateTime ts, int solarYield, int powerUsageWithoutEV, int powerUsageEVCharging, int activePowerAverage, int currentBatteryLevel, int maxPeak, int activeVoltage) throws EVException {
         QuarkusMock.installMockForType(Clock.fixed(ts.toInstant(), ZoneId.systemDefault()), Clock.class);
-        Mockito.when(charger.getCurrentState(Mockito.any())).thenReturn(powerUsageEVCharging > 0 ? Charger.State.InProgress : Charger.State.Waiting);
+        Mockito.when(charger.getCurrentState(Mockito.any())).thenReturn(new ChargerState().setState(powerUsageEVCharging > 0 ? ChargerState.State.InProgress : ChargerState.State.Waiting));
         Mockito.when(configService.getPeakStrategy()).thenReturn(PeakStrategy.STATIC_LIMITED);
         Mockito.when(configService.getMax15minPeak()).thenReturn(maxPeak);
         Mockito.when(configService.getEVChargingConfigs()).thenReturn(powerConfig());
         Mockito.when(configService.getMinimumChargingA()).thenReturn(6);
         Mockito.when(configService.getCurrentMode()).thenReturn(Mode.ON);
+        Mockito.when(configService.getBatteryMode()).thenReturn(BatteryMode.HOLD_ON_GRID_CHARGING);
 
         int activePower = powerUsageEVCharging + powerUsageWithoutEV - solarYield;
         EVState evState = new EVState();

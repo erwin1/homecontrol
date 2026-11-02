@@ -3,6 +3,7 @@ package homecontrol.services.powercontrol;
 import homecontrol.services.config.ConfigService;
 import homecontrol.services.config.PeakStrategy;
 import homecontrol.services.ev.Charger;
+import homecontrol.services.ev.ChargerState;
 import homecontrol.services.notications.NotificationService;
 import homecontrol.services.powermeter.ActivePower;
 import homecontrol.services.powermeter.ElectricalPowerMeter;
@@ -154,9 +155,9 @@ public class PowerPeakServiceTest {
 
         QuarkusMock.installMockForType(Clock.fixed(Instant.parse("2023-10-23T"+time+"+02:00"), ZoneId.systemDefault()), Clock.class);
         if (charging == 0) {
-            when(charger.getCurrentState(Mockito.any())).thenReturn(Charger.State.NotConnected);
+            when(charger.getCurrentState(Mockito.any())).thenReturn(new ChargerState().setState(ChargerState.State.NotConnected));
         } else {
-            when(charger.getCurrentState(Mockito.any())).thenReturn(Charger.State.InProgress);
+            when(charger.getCurrentState(Mockito.any())).thenReturn(new ChargerState().setState(ChargerState.State.InProgress));
             when(charger.getLastKnownActivePower()).thenReturn(charging);
             when(charger.getActivePowerW()).thenReturn(Uni.createFrom().item(charging));
         }
