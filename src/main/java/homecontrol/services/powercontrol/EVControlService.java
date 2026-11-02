@@ -79,8 +79,6 @@ public class EVControlService {
     }
 
     public boolean handleChargerState(ChargerState newChargerState) {
-        //TODO tests
-
         if (storedChargerState != null && !storedChargerState.getTimestamp().equals(newChargerState.getTimestamp()) && !newChargerState.getState().equals(ChargerState.State.NotConnected)) {
             LOGGER.info("Charger state timestamp differs from previous. "+newChargerState.getTimestamp()+" previous timestamp = "+storedChargerState.getTimestamp()+". Detect if connected vehicle changed.");
             //special case: connected vehicle may have changed since the last check

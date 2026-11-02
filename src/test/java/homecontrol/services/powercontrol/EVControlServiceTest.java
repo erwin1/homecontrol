@@ -4,86 +4,345 @@ import homecontrol.metrics.MetricsLogger;
 import homecontrol.services.config.ConfigService;
 import homecontrol.services.ev.*;
 import homecontrol.services.notications.NotificationService;
-import io.quarkus.test.InjectMock;
-import io.quarkus.test.junit.QuarkusTest;
-import jakarta.inject.Inject;
-import jakarta.inject.Named;
+import homecontrol.services.notications.NotificationType;
+import jakarta.enterprise.inject.Instance;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
 import java.time.ZonedDateTime;
+import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-@QuarkusTest
+/**
+ * Plain unit test (no Quarkus): EVControlService is a stateful singleton, so a fresh
+ * instance per test keeps storedChargerState / connectedVehicle / currentPowerA isolated.
+ */
 public class EVControlServiceTest {
-    @InjectMock
-    @Named("tesla")
-    private ElectricVehicle tesla;
-    @InjectMock
-    @Named("volvo")
-    private ElectricVehicle volvo;
-    @InjectMock
-    private NotificationService notificationService;
-    @InjectMock
-    private MetricsLogger metricsLogger;
-    @InjectMock
-    private ConfigService configService;
-    @InjectMock
-    private Charger charger;
 
-    @Inject
-    private EVControlService evControlService;
+    private static final ZonedDateTime T1 = ZonedDateTime.parse("2026-11-02T10:00:00+01:00");
+    private static final ZonedDateTime T2 = ZonedDateTime.parse("2026-11-02T12:00:00+01:00");
 
-    @Test
-    public void testChangeCharging1() throws EVException {
-        preset(50, 0);
-        evControlService.changeCharging(9, 230);
-        verify(charger).changeChargingAmps(9, 230);
-    }
+    @SuppressWarnings("unchecked")
+    final Instance<ElectricVehicle> allVehicles = mock(Instance.class);
+    final NotificationService notificationService = mock(NotificationService.class);
+    final MetricsLogger metricsLogger = mock(MetricsLogger.class);
+    final ConfigService configService = mock(ConfigService.class);
+    final Charger charger = mock(Charger.class);
+    final ElectricVehicle tesla = mock(ElectricVehicle.class);
+    final ElectricVehicle volvo = mock(ElectricVehicle.class);
 
-    @Test
-    public void testChangeCharging2() throws EVException {
-        preset(50, 2000);
-        evControlService.changeCharging(10, 230);
-        verify(charger).changeChargingAmps(10, 230);
-    }
+    final EVControlService evControlService = new EVControlService();
 
-    @Test
-    public void testChangeCharging3() throws EVException {
-        preset(50, 2000);
-        evControlService.changeCharging(0, 230);
-        verify(charger).stopCharging();
-    }
-
-    @Test
-    public void testChangeCharging4() throws EVException {
-        preset(50, 1380);
-        evControlService.changeCharging(6, 230);
-        verify(charger, never()).stopCharging();
-        verify(charger).changeChargingAmps(6, 230);
-    }
-
-    @Test
-    public void testChangeCharging5() throws EVException {
-        preset(50, 1100);
-        evControlService.changeCharging(32, 230);
-        verify(charger, never()).stopCharging();
-        verify(charger).changeChargingAmps(32, 230);
-    }
-
-    private void preset(int batteryLevel, int power) throws EVException {
-        EVState teslaState = new EVState();
-        teslaState.setCharging_state("Connected");
-        EVState volvoState = new EVState();
-        volvoState.setCharging_state("Disconnected");
-        when(tesla.getCurrentState(any())).thenReturn(teslaState);
-        when(volvo.getCurrentState(any())).thenReturn(volvoState);
-        if (power > 0) {
-            evControlService.handleChargerState(new ChargerState().setState(ChargerState.State.InProgress).setTimestamp(ZonedDateTime.now()));
-        } else {
-            evControlService.handleChargerState(new ChargerState().setState(ChargerState.State.Waiting).setTimestamp(ZonedDateTime.now()));
-        }
+    @BeforeEach
+    void setup() throws Exception {
+        // explicit by field name: Mockito's @InjectMocks also targets the connectedVehicle field
+        inject("allVehicles", allVehicles);
+        inject("notificationService", notificationService);
+        inject("metricsLogger", metricsLogger);
+        inject("configService", configService);
+        inject("charger", charger);
+        when(allVehicles.iterator()).thenAnswer(i -> List.of(tesla, volvo).iterator());
+        when(tesla.getName()).thenReturn("Tesla");
+        when(volvo.getName()).thenReturn("Volvo");
+        when(tesla.isConfigured()).thenReturn(true);
+        when(volvo.isConfigured()).thenReturn(true);
+        vehicleState(tesla, "Disconnected");
+        vehicleState(volvo, "Disconnected");
         when(configService.getMinimumChargingA()).thenReturn(6);
     }
 
+    @Nested
+    class StateTransitions {
+
+        @Test
+        void firstCallNotConnected_storesStateWithoutDetecting() throws EVException {
+            assertFalse(evControlService.handleChargerState(state(ChargerState.State.NotConnected, T1)));
+
+            verify(tesla, never()).getCurrentState(any());
+            verify(volvo, never()).getCurrentState(any());
+            assertNull(evControlService.getConnectedVehicle());
+            verifyNoInteractions(notificationService, charger);
+        }
+
+        /** Current behaviour: a vehicle is detected but the call reports "no change". Flip the assertFalse if that is changed. */
+        @Test
+        void firstCallWhileConnected_detectsVehicleButReturnsFalse() throws EVException {
+            vehicleState(volvo, "Connected");
+
+            assertFalse(evControlService.handleChargerState(state(ChargerState.State.Waiting, T1)));
+
+            assertSame(volvo, evControlService.getConnectedVehicle());
+            verify(notificationService).sendNotification(NotificationType.IMPORTANT, "Vehicle connected : Volvo");
+        }
+
+        @Test
+        void replugWhileConnected_newTimestampSameState_redetectsVehicle() throws EVException {
+            vehicleState(tesla, "Charging");
+            evControlService.handleChargerState(state(ChargerState.State.InProgress, T1));
+            assertSame(tesla, evControlService.getConnectedVehicle());
+
+            vehicleState(tesla, "Disconnected");
+            vehicleState(volvo, "Charging");
+            assertTrue(evControlService.handleChargerState(state(ChargerState.State.InProgress, T2)));
+
+            assertSame(volvo, evControlService.getConnectedVehicle());
+            verify(notificationService).sendNotification(NotificationType.IMPORTANT, "Vehicle connected : Volvo");
+            verify(charger, never()).stopCharging();
+        }
+
+        @Test
+        void unplug_stopsChargingAndClearsVehicle() throws EVException {
+            vehicleState(tesla, "Charging");
+            evControlService.handleChargerState(state(ChargerState.State.InProgress, T1));
+
+            assertTrue(evControlService.handleChargerState(state(ChargerState.State.NotConnected, T1)));
+
+            verify(charger).stopCharging();
+            verify(metricsLogger).logEVCharging("STOP", 0);
+            assertNull(evControlService.getConnectedVehicle());
+            verify(notificationService).sendNotification(NotificationType.IMPORTANT, "Vehicle disconnected");
+        }
+
+        @Test
+        void unplugWithNewTimestamp_takesUnplugPathNotRedetect() throws EVException {
+            vehicleState(tesla, "Charging");
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T1));
+            clearInvocations(tesla, volvo, notificationService);
+
+            assertTrue(evControlService.handleChargerState(state(ChargerState.State.NotConnected, T2)));
+
+            verify(charger).stopCharging();
+            assertNull(evControlService.getConnectedVehicle());
+            verify(tesla, never()).getCurrentState(any());
+            verify(volvo, never()).getCurrentState(any());
+            verify(notificationService).sendNotification(NotificationType.IMPORTANT, "Vehicle disconnected");
+            verify(notificationService, never()).sendNotification(eq(NotificationType.IMPORTANT), startsWith("Vehicle connected"));
+        }
+
+        @Test
+        void plugIn_sameTimestamp_detectsVehicle() throws EVException {
+            evControlService.handleChargerState(state(ChargerState.State.NotConnected, T1));
+            vehicleState(volvo, "Connected");
+
+            assertTrue(evControlService.handleChargerState(state(ChargerState.State.Waiting, T1)));
+
+            assertSame(volvo, evControlService.getConnectedVehicle());
+            verify(metricsLogger).logEVCharging("VEHICLE_DETECTED_VOLVO", 0);
+            verify(metricsLogger).logChargerDataPoint("Volvo");
+        }
+
+        @Test
+        void changeBetweenConnectedStates_returnsTrueWithoutDetecting() throws EVException {
+            vehicleState(volvo, "Connected");
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T1));
+            clearInvocations(tesla, volvo, notificationService);
+
+            assertTrue(evControlService.handleChargerState(state(ChargerState.State.InProgress, T1)));
+
+            verify(tesla, never()).getCurrentState(any());
+            verify(volvo, never()).getCurrentState(any());
+            verifyNoInteractions(notificationService);
+            assertSame(volvo, evControlService.getConnectedVehicle());
+        }
+
+        @Test
+        void noChange_returnsFalseWithoutSideEffects() throws EVException {
+            vehicleState(volvo, "Connected");
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T1));
+            clearInvocations(tesla, volvo, notificationService, metricsLogger);
+
+            assertFalse(evControlService.handleChargerState(state(ChargerState.State.Waiting, T1)));
+
+            verify(tesla, never()).getCurrentState(any());
+            verify(volvo, never()).getCurrentState(any());
+            verifyNoInteractions(notificationService, metricsLogger, charger);
+        }
+
+        /** Current behaviour: a state without timestamp crashes once a state is stored. Flip to assertDoesNotThrow if guarded. */
+        @Test
+        void nullTimestampAfterStoredState_throwsNPE() {
+            evControlService.handleChargerState(state(ChargerState.State.NotConnected, null));
+
+            assertThrows(NullPointerException.class,
+                    () -> evControlService.handleChargerState(state(ChargerState.State.Waiting, T1)));
+        }
+    }
+
+    @Nested
+    class VehicleDetection {
+
+        @Test
+        void singleConnectedVehicle_isSelected() throws EVException {
+            vehicleState(volvo, "Connected");
+
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T1));
+
+            assertSame(volvo, evControlService.getConnectedVehicle());
+            assertSame(volvo.getCurrentState(StateRefresh.CACHED), evControlService.getCurrentState(StateRefresh.CACHED));
+            verify(notificationService, never()).sendNotification(eq(NotificationType.ERROR), anyString());
+        }
+
+        @Test
+        void noConnectedVehicle_fallsBackToOther() {
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T1));
+
+            assertInstanceOf(OtherElectricVehicle.class, evControlService.getConnectedVehicle());
+            verify(metricsLogger).logEVCharging("VEHICLE_DETECTED_OTHER", 0);
+            verify(metricsLogger).logChargerDataPoint("Other");
+            verify(notificationService).sendNotification(NotificationType.IMPORTANT, "Vehicle connected : Other");
+        }
+
+        @Test
+        void twoConnectedVehicles_selectsFirstAndReportsConflict() throws EVException {
+            vehicleState(tesla, "Connected");
+            vehicleState(volvo, "Charging");
+
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T1));
+
+            assertSame(tesla, evControlService.getConnectedVehicle());
+            verify(notificationService).sendNotification(NotificationType.ERROR,
+                    "Detect Vehicle Conflict: More than 1 vehicle connected. Selected Tesla");
+        }
+
+        @Test
+        void vehicleThrowingEVException_isSkippedAndReported() throws EVException {
+            when(tesla.getCurrentState(any())).thenThrow(new EVException("offline"));
+            vehicleState(volvo, "Connected");
+
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T1));
+
+            assertSame(volvo, evControlService.getConnectedVehicle());
+            verify(notificationService).sendNotification(eq(NotificationType.ERROR), startsWith("Detect Vehicle: error contacting Tesla"));
+        }
+
+        @Test
+        void unconfiguredVehicle_isNeverQueried() throws EVException {
+            when(tesla.isConfigured()).thenReturn(false);
+            vehicleState(volvo, "Connected");
+
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T1));
+
+            verify(tesla, never()).getCurrentState(any());
+            assertSame(volvo, evControlService.getConnectedVehicle());
+        }
+
+        /** Current behaviour: only EVException is caught. Flip to assertDoesNotThrow if guarded. */
+        @Test
+        void vehicleReturningNullChargingState_throwsNPE() throws EVException {
+            when(tesla.getCurrentState(any())).thenReturn(new EVState());
+
+            assertThrows(NullPointerException.class,
+                    () -> evControlService.handleChargerState(state(ChargerState.State.Waiting, T1)));
+        }
+    }
+
+    @Nested
+    class ChangeCharging {
+
+        @Test
+        void startCharging() {
+            connect(ChargerState.State.Waiting);
+            evControlService.changeCharging(9, 230);
+            verify(charger).changeChargingAmps(9, 230);
+            verify(metricsLogger).logEVCharging("CHANGEAMPS", 9);
+        }
+
+        @Test
+        void changeAmpsWhileCharging() {
+            connect(ChargerState.State.InProgress);
+            evControlService.changeCharging(10, 230);
+            verify(charger).changeChargingAmps(10, 230);
+        }
+
+        @Test
+        void sameAmpsTwice_onlySentOnce() {
+            connect(ChargerState.State.Waiting);
+            evControlService.changeCharging(10, 230);
+            evControlService.changeCharging(10, 230);
+            verify(charger, times(1)).changeChargingAmps(10, 230);
+        }
+
+        @Test
+        void zeroAmpsWhileInProgress_stopsCharging() {
+            connect(ChargerState.State.InProgress);
+            evControlService.changeCharging(0, 230);
+            verify(charger).stopCharging();
+            verify(charger, never()).changeChargingAmps(anyInt(), anyInt());
+        }
+
+        @Test
+        void belowMinimumWhileWaitingAndNeverStarted_doesNothing() {
+            connect(ChargerState.State.Waiting);
+            evControlService.changeCharging(5, 230);
+            verifyNoInteractions(charger);
+        }
+
+        @Test
+        void belowMinimumAfterStarting_stopsCharging() {
+            connect(ChargerState.State.Waiting);
+            evControlService.changeCharging(10, 230);
+            evControlService.changeCharging(5, 230);
+            verify(charger).stopCharging();
+        }
+
+        @Test
+        void atMinimum_charges() {
+            connect(ChargerState.State.InProgress);
+            evControlService.changeCharging(6, 230);
+            verify(charger, never()).stopCharging();
+            verify(charger).changeChargingAmps(6, 230);
+        }
+
+        @Test
+        void maxAmps_charges() {
+            connect(ChargerState.State.InProgress);
+            evControlService.changeCharging(32, 230);
+            verify(charger, never()).stopCharging();
+            verify(charger).changeChargingAmps(32, 230);
+        }
+
+        @Test
+        void unplugResetsAmps_soSameAmpsAreSentAgainAfterReplug() {
+            connect(ChargerState.State.InProgress);
+            evControlService.changeCharging(10, 230);
+
+            evControlService.handleChargerState(state(ChargerState.State.NotConnected, T1));
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T2));
+            evControlService.changeCharging(10, 230);
+
+            verify(charger, times(2)).changeChargingAmps(10, 230);
+        }
+
+        @Test
+        void firstStateInProgress_zeroAmpsStopsEvenWithoutPreviousChange() {
+            connect(ChargerState.State.InProgress);
+            evControlService.changeCharging(0, 230);
+            verify(charger).stopCharging();
+        }
+
+        private void connect(ChargerState.State chargerState) {
+            evControlService.handleChargerState(state(chargerState, T1));
+        }
+    }
+
+    private void inject(String field, Object value) throws ReflectiveOperationException {
+        Field f = EVControlService.class.getDeclaredField(field);
+        f.setAccessible(true);
+        f.set(evControlService, value);
+    }
+
+    private static ChargerState state(ChargerState.State state, ZonedDateTime timestamp) {
+        return new ChargerState().setState(state).setTimestamp(timestamp);
+    }
+
+    private static void vehicleState(ElectricVehicle ev, String chargingState) throws EVException {
+        EVState s = new EVState();
+        s.setCharging_state(chargingState);
+        when(ev.getCurrentState(any())).thenReturn(s);
+    }
 }
