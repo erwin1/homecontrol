@@ -9,6 +9,7 @@ import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Typed;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.faulttolerance.Asynchronous;
 import org.eclipse.microprofile.faulttolerance.Retry;
@@ -30,20 +31,22 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 @ApplicationScoped
+@Typed(SMACharger.class)
 public class SMACharger implements Charger {
     public static final Logger LOGGER = Logger.getLogger(SMACharger.class.getName());
 
     @ConfigProperty(name = "EVCHARGING_CHARGER_IP")
     String chargerIp;
     @ConfigProperty(name = "EVCHARGING_CHARGER_USERNAME")
-    String chargerUserName;
+    Optional<String> chargerUserName;
     @ConfigProperty(name = "EVCHARGING_CHARGER_PASSWORD")
-    String chargerPassword;
+    Optional<String> chargerPassword;
     @ConfigProperty(name = "EVCHARGING_CONSUMPTIONMETER_OFFSET", defaultValue = "0")
     long consumptionMeterOffset;
 
@@ -422,7 +425,7 @@ public class SMACharger implements Charger {
                 LOGGER.info("calling SMA charger /api/v1/token");
 
                 BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(conn.getOutputStream()));
-                writer.write("grant_type=password&username=" + chargerUserName + "&password=" + chargerPassword);
+                writer.write("grant_type=password&username=" + chargerUserName.orElse("") + "&password=" + chargerPassword.orElse(""));
                 writer.flush();
 
                 String body = new String(conn.getInputStream().readAllBytes());
