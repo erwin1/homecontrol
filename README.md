@@ -6,18 +6,40 @@ Use power metrics from
  - Solar inverter
  - EV charger
  - Smart power meter
+ - Home battery
 
 to
-- Control EV Charging for optimal power usage
+- Control EV charging for optimal power usage
 - Monitor live and historical power usage
 - Get alerts e.g. high usage
 
-Currently, this project only supports inverters and EV chargers from SMA and a Smart 
-power meter with a P1 port. To control EV charging, only Tesla is currently supported.
-However, this project is set up so that new device are easily pluggable. Get in touch if
+Supported devices:
+
+| Device | Supported | Connection |
+|---|---|---|
+| EV charger | Peblar, SMA EV Charger | Peblar: local REST API, SMA: local web API |
+| Solar inverter | SMA | Modbus TCP |
+| Smart power meter | HomeWizard P1 meter | local API |
+| Home battery | HomeWizard Plug-In Battery | local API |
+| Vehicle | Tesla, Volvo | Tesla: BLE + Tesla API, Volvo: Volvo Cars API |
+
+The project is set up so that new devices are easily pluggable. Get in touch if
 you're interested in adding more device implementations.
 
-![Overview](/docs/homecontrol-overview.png)
+```mermaid
+flowchart TD
+    user((User)) -->|"configure + monitor"| app[homecontrol app]
+
+    app -->|"get grid import/export"| meter["Digital meter<br/>(HomeWizard P1)"]
+    app -->|"get PV yield"| inverter["Solar inverter<br/>(SMA)"]
+    app -->|"get power + state,<br/>set charging current"| charger["EV charger<br/>(Peblar / SMA)"]
+    app -->|"get battery level +<br/>charge limit"| ev["EV<br/>(Tesla / Volvo)"]
+    app -->|"get power,<br/>allow/block discharging"| battery["Home battery<br/>(HomeWizard)"]
+    app -->|"notifications"| slack[Slack]
+    app -->|"monthly EV report"| mail[Email]
+
+    charger ---|"charging cable"| ev
+```
 
 ## Why?
 
@@ -35,29 +57,73 @@ relatively easy to control, which is where this project comes in.
 
 Make sure to configure these settings in `.env`:
 ```
-#SMA
+#EV CHARGER
+EVCHARGING_CHARGER_TYPE=PEBLAR             # PEBLAR or SMA (default PEBLAR)
 EVCHARGING_CHARGER_IP=...
-EVCHARGING_CHARGER_USERNAME=...
-EVCHARGING_CHARGER_PASSWORD=...
+EVCHARGING_CHARGER_APITOKEN=...            # Peblar only
+EVCHARGING_CHARGER_USERNAME=...            # SMA only
+EVCHARGING_CHARGER_PASSWORD=...            # SMA only
+EVCHARGING_CONSUMPTIONMETER_OFFSET=0       # optional, Wh added to the charger's meter reading
+#SMA INVERTER
 EVCHARGING_INVERTER_IP=...
-EVCHARGING_INVERTER_PASSWORD=...
 #TESLA
+EVCHARGING_TESLA_NAME=...
+EVCHARGING_TESLA_VEHICLE=...               # leave unset to disable Tesla
 EVCHARGING_TESLA_VEHICLE_VIN=...
 EVCHARGING_TESLA_KEY_NAME=...
 EVCHARGING_TESLA_TOKEN_NAME=...
 EVCHARGING_TESLA_CACHE_FILE=...
 EVCHARGING_TESLA_COMMAND_SDK=...
+EVCHARGING_TESLA_REFRESHTOKEN=...
+#VOLVO
+EVCHARGING_VOLVO_NAME=...
+EVCHARGING_VOLVO_VEHICLE_VIN=...           # leave unset to disable Volvo
+EVCHARGING_VOLVO_APIKEY=...
 #SLACK
 EVCHARGING_SLACK_URL=...
 EVCHARGING_SLACK_CHANNEL=...
 #HOMEWIZARD
-EVCHARGING_HWEP1_IP=....
+EVCHARGING_HWEP1_IP=...
+EVCHARGING_HWEP1_TOKEN=...
+EVCHARGING_HWEP1_BATTERY_IP=...
+EVCHARGING_HWEP1_BATTERY_TOKEN=...
+#METRICS
 METRICSLOGGER_DATA=...path/to/data...
 ```
 
+*Peblar*
+
+Set `EVCHARGING_CHARGER_TYPE=PEBLAR`. In the Peblar admin web interface:
+
+- Enable the **Local REST API**, generate an API token with **write access** and configure it as `EVCHARGING_CHARGER_APITOKEN`.
+  Modbus is not needed and can stay disabled.
+- Set the charging mode to **Standard**. The Peblar's own solar or scheduled modes would override the
+  charging current homecontrol sets.
+- Optionally set a **household power limit** as a safety net (e.g. when homecontrol is not running).
+  The charger always uses the lowest of this limit and the current set by homecontrol.
+
+Check the API works:
+
+```shell
+curl -s -H "Authorization: <token>" http://<peblar-ip>/api/wlac/v1/health
+```
+
+This should return `"AccessMode" : "ReadWrite"`.
+
+To stop charging, homecontrol sets the charging current to 0 A, and this stays set on the charger. If homecontrol
+is not running, charging will not start when a car is plugged in. Switching the mode to OFF in the config page
+resets the current to 32 A.
+
+When replacing a charger, set `EVCHARGING_CONSUMPTIONMETER_OFFSET` to the last logged meter reading of the old
+charger, so the charger energy history stays continuous.
+
 *SMA*
 
-Find the local IP addresses of your inverter and charger and the username and passwords of their admin web interfaces.
+For the SMA EV Charger, set `EVCHARGING_CHARGER_TYPE=SMA` and configure the local IP address and the username
+and password of its admin web interface.
+
+The SMA inverter is read over Modbus TCP, which is disabled by default. Enable it in the inverter's web interface
+under Device Configuration -> External Communication -> Modbus -> TCP Server (port 502).
 
 *Tesla*
 
@@ -81,9 +147,15 @@ If your car honks, it works!
 Then make sure to configure the path of the command SDK in `.env` as `EVCHARGING_TESLA_COMMAND_SDK`, together with the other 
 env variables the Tesla SDK requires: `EVCHARGING_TESLA_VEHICLE_VIN`, `EVCHARGING_TESLA_KEY_NAME` and  `EVCHARGING_TESLA_TOKEN_NAME`.
 
+*Volvo*
+
+Volvo vehicles are read via the [Volvo Cars API](https://developer.volvocars.com). Create an application to get an API key,
+then visit http://localhost:8080/volvo-setup once homecontrol is running to authorize access to your vehicle.
+
 *HomeWizard*
 
-Check [this page](https://api-documentation.homewizard.com/docs/discovery) on how to find the local IP address.
+Check [this page](https://api-documentation.homewizard.com/docs/discovery) on how to find the local IP address of the
+P1 meter and the battery, and how to get an API token for each.
 
 *Slack*
 

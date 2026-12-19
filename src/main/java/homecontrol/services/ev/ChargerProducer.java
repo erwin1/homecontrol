@@ -21,7 +21,7 @@ public class ChargerProducer {
 
     @Produces
     @ApplicationScoped
-    Charger charger(@ConfigProperty(name = "EVCHARGING_CHARGER_TYPE", defaultValue = "SMA") ChargerType type,
+    Charger charger(@ConfigProperty(name = "EVCHARGING_CHARGER_TYPE", defaultValue = "PEBLAR") ChargerType type,
                     Instance<SMACharger> sma,
                     Instance<PeblarCharger> peblar) {
         LOGGER.info("Using charger implementation " + type);
