@@ -29,7 +29,7 @@ public class VolvoTokenService {
             Properties properties = new Properties();
             properties.load(new FileReader("config/volvo-token.properties"));
             refreshToken = properties.getProperty("refreshtoken");
-            LOG.info("read Volvo refreshToken = " + refreshToken);
+            LOG.info("read Volvo refresh token from config/volvo-token.properties");
         }catch (Exception e) {
             LOG.info("could not load volvo refresh token. use /volvo-setup");
         }
@@ -61,22 +61,10 @@ public class VolvoTokenService {
             return;
         }
         try {
-            LOG.info("trying to refresh "+refreshToken);
+            LOG.info("refreshing Volvo tokens");
             var tokens = client.refreshTokens(refreshToken).await().atMost(Duration.ofSeconds(10));
 
-            LOG.info("========================================");
-            LOG.info("TOKENS REFRESHED SUCCESSFULLY");
-            LOG.info("========================================");
-            LOG.info("New Access Token: " + tokens.getAccessToken());
-            LOG.info("========================================");
-
-            if (tokens.getRefreshToken() != null) {
-                LOG.info("New Refresh Token: " + tokens.getRefreshToken());
-                LOG.info("========================================");
-            } else {
-                LOG.info("No new refresh token received");
-                LOG.info("========================================");
-            }
+            LOG.info("Volvo tokens refreshed" + (tokens.getRefreshToken() != null ? " (new refresh token received)" : " (no new refresh token received)"));
 
             addToken(tokens.getAccessToken(), tokens.getAccessTokenExpiresAt(), tokens.getRefreshToken());
 
