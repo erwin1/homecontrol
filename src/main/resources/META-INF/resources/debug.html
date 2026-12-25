@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>homecontrol - charging debug</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="shortcut icon" href="favicon.ico">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="details.css">
+    <style>
+        .summary {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--spacing-lg);
+            margin-bottom: var(--spacing-md);
+            color: var(--color-text-secondary);
+            font-size: 0.875rem;
+        }
+        .summary strong {
+            color: var(--color-text);
+            font-size: 1rem;
+        }
+        .debug-chart {
+            position: relative;
+            height: 70vh;
+        }
+        .debug-chart canvas {
+            height: 100% !important;
+        }
+        #message {
+            color: var(--color-text-secondary);
+            padding: var(--spacing-md);
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <nav class="nav-menu">
+            <a href="index.html">Dashboard</a>
+            <a href="details.html">Stats</a>
+            <a href="debug.html" class="active">Debug</a>
+            <a href="/config">Config</a>
+            <a href="/ev/refreshstate">Refresh</a>
+        </nav>
+    </div>
+
+    <div class="container">
+        <div class="filters">
+            <div class="filter">
+                <label for="date">Date:</label>
+                <input type="date" id="date">
+            </div>
+            <div class="filter">
+                <label for="fromHour">Hours:</label>
+                <select id="fromHour"></select>
+                <span>-</span>
+                <select id="toHour"></select>
+            </div>
+            <div class="filter">
+                <button id="chargingOnly" type="button">Charging period</button>
+            </div>
+        </div>
+
+        <div class="chart-container">
+            <div class="summary" id="summary"></div>
+            <div id="message"></div>
+            <div class="debug-chart">
+                <canvas id="decisionChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.3.0/chart.umd.js" integrity="sha512-CMF3tQtjOoOJoOKlsS7/2loJlkyctwzSoDK/S40iAB+MqWSaf50uObGQSk5Ny/gfRhRCjNLvoxuCvdnERU4WGg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="debugscript.js"></script>
+</body>
+</html>

@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.ZonedDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class PowerCalculatorTest {
 
@@ -381,6 +382,48 @@ public class PowerCalculatorTest {
         assertEquals(10, powerCalculator.calculateOptimalChargingA(
                 maxOpt, ap, 0, 3, 7124, 0, 2219, 10, minimumChargingA, optimalExportChargingService
         ));
+    }
+
+    private String reasonFor(String time, int gridW, int avgW, int voltage, int peakW, int solarW, int chargingW, int requestedA) {
+        ActivePower ap = new ActivePower(ZonedDateTime.parse("2023-10-23T" + time + "+02:00"), gridW, avgW, new BigDecimal(voltage));
+        powerCalculator.calculateOptimalChargingA(maxOpt, ap, 0, 3, peakW, solarW, chargingW, requestedA, minimumChargingA, optimalExportChargingService);
+        return powerCalculator.getLastDecision().reason();
+    }
+
+    @Test
+    public void testMaxOptDecisionReasons() {
+        assertEquals("first minute: hold", reasonFor("00:30:27", 2577, 85, 236, 7124, 0, 2219, 10));
+        assertEquals("choose level (budget - 1A)", reasonFor("00:16:27", 2942, 297, 235, 7124, 0, 2514, 11));
+        assertEquals("hold (no solar)", reasonFor("00:17:27", 6682, 682, 234, 7124, 0, 6088, 29));
+        assertEquals("reduce for peak", reasonFor("00:17:27", 6682, 682, 234, 4000, 0, 6088, 29));
+        assertEquals("follow peak budget", reasonFor("00:17:27", 6682, 682, 234, 7124, 500, 6088, 29));
+    }
+
+    @Test
+    public void testDecisionRecordsInputsAndOutcome() {
+        ActivePower ap = new ActivePower(ZonedDateTime.parse("2023-10-23T00:17:27+02:00"), 6682, 682, new BigDecimal(234));
+        int amps = powerCalculator.calculateOptimalChargingA(maxOpt, ap, -100, 3, 7124, 0, 6088, 29, minimumChargingA, optimalExportChargingService);
+
+        ChargingDecision d = powerCalculator.getLastDecision();
+        assertEquals("2023-10-23T00:17:27+02:00", d.time());
+        assertEquals("MAX_OPT", d.strategy());
+        assertEquals(6682, d.gridW());
+        assertEquals(682, d.periodAverageW());
+        assertEquals(6088, d.chargingW());
+        assertEquals(-100, d.homeBatteryW());
+        assertEquals(7124, d.targetPeakW());
+        assertEquals(234, d.voltage());
+        assertEquals(29, d.requestedA());
+        assertEquals(26, d.measuredA());
+        assertEquals(amps, d.newA());
+    }
+
+    @Test
+    public void testDecisionReasonWhenBelowMinimum() {
+        // nothing charging, peak budget (300W -> 600W for the rest of the quarter) leaves room for 2A only
+        reasonFor("00:07:30", 0, 0, 230, 300, 0, 0, 0);
+        assertEquals(0, powerCalculator.getLastDecision().newA());
+        assertTrue(powerCalculator.getLastDecision().reason().endsWith("below minimum: stop"));
     }
 
     private ActivePower activePower(String time, int power, int avg) {

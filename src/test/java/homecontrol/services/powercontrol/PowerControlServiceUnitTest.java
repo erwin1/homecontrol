@@ -51,6 +51,7 @@ public class PowerControlServiceUnitTest {
     final DetailedMetricsService detailedMetricsService = mock(DetailedMetricsService.class);
     final OptimalExportChargingService optimalExportChargingService = mock(OptimalExportChargingService.class);
     final BatteryControlService batteryControlService = mock(BatteryControlService.class);
+    final homecontrol.metrics.ChargingDecisionLogger chargingDecisionLogger = mock(homecontrol.metrics.ChargingDecisionLogger.class);
     final EVChargingConfigs evChargingConfigs = mock(EVChargingConfigs.class);
     final ElectricVehicle vehicle = mock(ElectricVehicle.class);
 
@@ -74,6 +75,7 @@ public class PowerControlServiceUnitTest {
         inject("detailedMetricsService", detailedMetricsService);
         inject("optimalExportChargingService", optimalExportChargingService);
         inject("batteryControlService", batteryControlService);
+        inject("chargingDecisionLogger", chargingDecisionLogger);
         clockAt(MONDAY_NOON);
 
         when(configService.getCurrentMode()).thenReturn(Mode.ON);
@@ -257,6 +259,23 @@ public class PowerControlServiceUnitTest {
             verify(powerCalculator).calculateOptimalChargingA(
                     same(exp), same(activePower), eq(-300), eq(65), eq(2500), eq(3000), eq(1400), eq(7), eq(6),
                     same(optimalExportChargingService));
+        }
+
+        @Test
+        void logsTheCalculatorDecision() {
+            ChargingDecision decision = new ChargingDecision("2026-10-26T12:00:00+01:00", "EXP", -1500, 200, 1400, 3000, -300, 65, 2500, 0, 230, 7, 6, 7, "charge from export");
+            when(powerCalculator.getLastDecision()).thenReturn(decision);
+
+            service.controlEVCharging();
+
+            verify(chargingDecisionLogger).log(same(decision));
+        }
+
+        @Test
+        void noDecisionNothingLogged() {
+            service.controlEVCharging();
+
+            verify(chargingDecisionLogger, never()).log(any());
         }
 
         @Test

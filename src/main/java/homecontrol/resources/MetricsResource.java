@@ -1,12 +1,14 @@
 package homecontrol.resources;
 
 
+import homecontrol.metrics.ChargingDecisionLogger;
 import homecontrol.metrics.CombinedMetrics;
 import homecontrol.metrics.LiveMetrics;
 import homecontrol.metrics.MetricsService;
 import homecontrol.metrics.Totals;
 import homecontrol.services.notications.NotificationType;
 import homecontrol.services.notications.NotificationService;
+import homecontrol.services.powercontrol.ChargingDecision;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -30,6 +32,20 @@ public class MetricsResource {
 
     @Inject
     NotificationService notificationService;
+
+    @Inject
+    ChargingDecisionLogger chargingDecisionLogger;
+
+    /**
+     * Charging decisions of one day (one per control cycle), for the debug page.
+     */
+    @GET
+    @Path("decisions")
+    @Produces(MediaType.APPLICATION_JSON)
+    public List<ChargingDecision> decisions(@QueryParam("date") String date) throws IOException {
+        LocalDate day = date == null || date.isBlank() ? LocalDate.now(ZoneId.of("Europe/Brussels")) : LocalDate.parse(date);
+        return chargingDecisionLogger.read(day);
+    }
 
     @GET
     @Path("live")

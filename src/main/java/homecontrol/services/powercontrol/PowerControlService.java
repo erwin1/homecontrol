@@ -1,6 +1,7 @@
 package homecontrol.services.powercontrol;
 
 import homecontrol.impl.tesla.TeslaException;
+import homecontrol.metrics.ChargingDecisionLogger;
 import homecontrol.metrics.DetailedMetricsService;
 import homecontrol.services.config.ConfigService;
 import homecontrol.services.config.EVChargingStrategy;
@@ -58,6 +59,8 @@ public class PowerControlService {
     OptimalExportChargingService optimalExportChargingService;
     @Inject
     BatteryControlService batteryControlService;
+    @Inject
+    ChargingDecisionLogger chargingDecisionLogger;
 
     boolean reportChargeLimit = false;
 
@@ -138,6 +141,10 @@ public class PowerControlService {
                     charger.getCurrentChargingAmps(),
                     configService.getMinimumChargingA(),
                     optimalExportChargingService);
+            ChargingDecision decision = powerCalculator.getLastDecision();
+            if (decision != null) {
+                chargingDecisionLogger.log(decision);
+            }
 
             if (evChargingStrategy.getType().equals(EVChargingStrategy.Type.MAX) || evChargingStrategy.getType().equals(EVChargingStrategy.Type.MAX_OPT)) {
                 if (chargeAmps == 0) {

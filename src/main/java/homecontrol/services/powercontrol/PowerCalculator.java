@@ -4,13 +4,25 @@ import homecontrol.services.config.EVChargingStrategy;
 import homecontrol.services.powermeter.ActivePower;
 import jakarta.enterprise.context.RequestScoped;
 
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 @RequestScoped
 public class PowerCalculator {
     public static final Logger LOGGER = Logger.getLogger(PowerCalculator.class.getName());
+
+    private ChargingDecision lastDecision;
+
+    /**
+     * @return the inputs and outcome of the last calculation in this request, or null if none was made
+     */
+    public ChargingDecision getLastDecision() {
+        return lastDecision;
+    }
 
     public int calculateOptimalChargingA(EVChargingStrategy chargingStrategy, ActivePower activePower, int homeBatteryPowerW, int homeBatterySoCPct, int currentMonth15minPeak, int solarYieldW, int chargingW, int minimumChargingA, OptimalExportChargingService optimalExportChargingService) {
         return calculateOptimalChargingA(chargingStrategy, activePower, homeBatteryPowerW, homeBatterySoCPct, currentMonth15minPeak, solarYieldW, chargingW, 0, minimumChargingA, optimalExportChargingService);
@@ -60,37 +72,76 @@ public class PowerCalculator {
             optimalExportChargingService.reset();
         }
 
-        int chargeAtAmps = switch (chargingStrategy.getType()) {
-            case EXP -> Math.round(exportWhenChargingIsExcluded / voltage);
-            case EXP_OPT1 -> optimalExportChargingService.tick(activePower.getActivePower(), homeBatteryPowerW, homeBatterySoCPct, chargingW, powerDifferenceW, voltage, minimumChargingA, 32, solarYieldW, chargingStrategy.getMinPowerExportW(), chargingStrategy.getMinSolarYieldW(), chargingStrategy.getMaxHoldAtMinCharging());
-            case EXP_OPT2 -> optimalExportChargingService.tick(activePower.getActivePower(), homeBatteryPowerW, homeBatterySoCPct, chargingW, powerDifferenceW, voltage, minimumChargingA, 32, solarYieldW, chargingStrategy.getMinPowerExportW(), chargingStrategy.getMinSolarYieldW(), chargingStrategy.getMaxHoldAtMinCharging());
-            case MAX -> (int)((chargingW + powerDifferenceW)/voltage);
-            case MAX_OPT -> {
+        String reason;
+        int chargeAtAmps;
+        switch (chargingStrategy.getType()) {
+            case EXP -> {
+                chargeAtAmps = Math.round(exportWhenChargingIsExcluded / voltage);
+                reason = "charge from export";
+            }
+            case EXP_OPT1, EXP_OPT2 -> {
+                chargeAtAmps = optimalExportChargingService.tick(activePower.getActivePower(), homeBatteryPowerW, homeBatterySoCPct, chargingW, powerDifferenceW, voltage, minimumChargingA, 32, solarYieldW, chargingStrategy.getMinPowerExportW(), chargingStrategy.getMinSolarYieldW(), chargingStrategy.getMaxHoldAtMinCharging());
+                reason = "export state machine";
+            }
+            case MAX -> {
+                chargeAtAmps = (int)((chargingW + powerDifferenceW)/voltage);
+                reason = "follow peak budget";
+            }
+            default -> { // MAX_OPT
                 int newChargingAmps = (int)((chargingW + powerDifferenceW)/voltage);
 
-                if (passedTimeInSec < 60) {
-                    if (chargingW > 0) {
-                        yield heldChargeAmps;
-                    }
-                }
-                if (passedTimeInSec < 120) {
-                    if (newChargingAmps > minimumChargingA) {
-                        yield newChargingAmps - 1;
-                    }
-                }
-                if (solarYieldW == 0 && chargingW > 0) {
+                if (passedTimeInSec < 60 && chargingW > 0) {
+                    chargeAtAmps = heldChargeAmps;
+                    reason = "first minute: hold";
+                } else if (passedTimeInSec < 120 && newChargingAmps > minimumChargingA) {
+                    chargeAtAmps = newChargingAmps - 1;
+                    reason = "choose level (budget - 1A)";
+                } else if (solarYieldW == 0 && chargingW > 0) {
                     if (newChargingAmps > heldChargeAmps) {
-                        newChargingAmps = heldChargeAmps;
+                        chargeAtAmps = heldChargeAmps;
+                        reason = "hold (no solar)";
+                    } else if (newChargingAmps < heldChargeAmps) {
+                        chargeAtAmps = newChargingAmps;
+                        reason = "reduce for peak";
+                    } else {
+                        chargeAtAmps = newChargingAmps;
+                        reason = "hold";
                     }
+                } else {
+                    chargeAtAmps = newChargingAmps;
+                    reason = "follow peak budget";
                 }
-                yield newChargingAmps;
             }
-        };
+        }
+        int calculatedAmps = chargeAtAmps;
         chargeAtAmps = Math.max(chargeAtAmps, 0);
         if (chargeAtAmps < minimumChargingA) {
             chargeAtAmps = 0;
+            if (calculatedAmps > 0) {
+                reason += "; below minimum: stop";
+            }
         }
-        chargeAtAmps = Math.min(chargeAtAmps, 32);
+        if (chargeAtAmps > 32) {
+            chargeAtAmps = 32;
+            reason += "; capped at 32A";
+        }
+
+        lastDecision = new ChargingDecision(
+                activePower.getTimestamp().withZoneSameInstant(ZoneId.of("Europe/Brussels")).truncatedTo(ChronoUnit.SECONDS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
+                chargingStrategy.getType().name(),
+                activePower.getActivePower(),
+                activePower.getActivePowerAverage(),
+                chargingW,
+                solarYieldW,
+                homeBatteryPowerW,
+                homeBatterySoCPct,
+                currentMonth15minPeak,
+                powerDifferenceW,
+                Math.round(voltage),
+                requestedChargingA,
+                currentChargeAmps,
+                chargeAtAmps,
+                reason);
 
         LOGGER.log(Level.INFO, "\n-=-=-= Current values =-=-=-=-\n" +
                         "\tActive power from grid: {0}W\n" +
@@ -111,6 +162,7 @@ public class PowerCalculator {
                         "\tPower difference: {12}W\n" +
                         "\tCharging strategy: {13}\n" +
                         "\tNew charging amps: {14}A ({15}W)\n" +
+                        "\tReason: {18}\n" +
                         " -=-=-=-=-=-=-=-=-=-=-=-=-=- \n",
                 new Object[]{currentPowerFromGridW,
                         currentPowerToGridW,
@@ -129,7 +181,8 @@ public class PowerCalculator {
                         chargeAtAmps,
                         chargeAtAmps*voltage,
                         homeBatteryPowerW,
-                        homeBatterySoCPct
+                        homeBatterySoCPct,
+                        reason
                 });
 
 
