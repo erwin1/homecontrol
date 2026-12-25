@@ -347,6 +347,42 @@ public class PowerCalculatorTest {
         ));
     }
 
+    /**
+     * Reproduces a production log (Peblar, no solar, monthly peak 7124W): 29A was requested, but the car
+     * draws 6088W at 234V = 26A. MAX_OPT must hold 29A instead of ratcheting down to the measured 26A.
+     */
+    @Test
+    public void testMaxOptHoldsRequestedAmpsWhenCarDrawsLess() {
+        ActivePower ap = new ActivePower(ZonedDateTime.parse("2023-10-23T00:17:27+02:00"), 6682, 682, new BigDecimal(234));
+        assertEquals(29, powerCalculator.calculateOptimalChargingA(
+                maxOpt, ap, 0, 3, 7124, 0, 6088, 29, minimumChargingA, optimalExportChargingService
+        ));
+    }
+
+    @Test
+    public void testMaxOptWithoutRequestedAmpsFallsBackToMeasured() {
+        ActivePower ap = new ActivePower(ZonedDateTime.parse("2023-10-23T00:17:27+02:00"), 6682, 682, new BigDecimal(234));
+        assertEquals(26, powerCalculator.calculateOptimalChargingA(
+                maxOpt, ap, 0, 3, 7124, 0, 6088, 0, minimumChargingA, optimalExportChargingService
+        ));
+    }
+
+    @Test
+    public void testMaxOptStillReducesBelowRequestedAmpsWhenPeakRequiresIt() {
+        ActivePower ap = new ActivePower(ZonedDateTime.parse("2023-10-23T00:17:27+02:00"), 6682, 682, new BigDecimal(234));
+        assertEquals(14, powerCalculator.calculateOptimalChargingA(
+                maxOpt, ap, 0, 3, 4000, 0, 6088, 29, minimumChargingA, optimalExportChargingService
+        ));
+    }
+
+    @Test
+    public void testMaxOptHoldsRequestedAmpsInFirstMinuteOfPeriod() {
+        ActivePower ap = new ActivePower(ZonedDateTime.parse("2023-10-23T00:30:27+02:00"), 2577, 85, new BigDecimal(236));
+        assertEquals(10, powerCalculator.calculateOptimalChargingA(
+                maxOpt, ap, 0, 3, 7124, 0, 2219, 10, minimumChargingA, optimalExportChargingService
+        ));
+    }
+
     private ActivePower activePower(String time, int power, int avg) {
         return new ActivePower(ZonedDateTime.parse("2023-10-23T"+time+"+02:00"), power, avg, new BigDecimal(220));
     }

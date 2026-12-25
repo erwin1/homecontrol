@@ -13,6 +13,16 @@ public class PowerCalculator {
     public static final Logger LOGGER = Logger.getLogger(PowerCalculator.class.getName());
 
     public int calculateOptimalChargingA(EVChargingStrategy chargingStrategy, ActivePower activePower, int homeBatteryPowerW, int homeBatterySoCPct, int currentMonth15minPeak, int solarYieldW, int chargingW, int minimumChargingA, OptimalExportChargingService optimalExportChargingService) {
+        return calculateOptimalChargingA(chargingStrategy, activePower, homeBatteryPowerW, homeBatterySoCPct, currentMonth15minPeak, solarYieldW, chargingW, 0, minimumChargingA, optimalExportChargingService);
+    }
+
+    /**
+     * @param requestedChargingA the current last sent to the charger, or 0 if unknown. MAX_OPT holds this level
+     *                           instead of the current derived from the measured charging power: a car typically
+     *                           draws slightly less than the requested current limit, so deriving the level from
+     *                           the measurement would ratchet the current down every cycle.
+     */
+    public int calculateOptimalChargingA(EVChargingStrategy chargingStrategy, ActivePower activePower, int homeBatteryPowerW, int homeBatterySoCPct, int currentMonth15minPeak, int solarYieldW, int chargingW, int requestedChargingA, int minimumChargingA, OptimalExportChargingService optimalExportChargingService) {
         ZonedDateTime startOfPeriod = activePower.getTimestamp().minusMinutes(activePower.getTimestamp().getMinute() % 15).withSecond(0).withNano(0);
         long startOfPeriodEpoch = startOfPeriod.toEpochSecond();
 
@@ -44,6 +54,7 @@ public class PowerCalculator {
         int exportWhenChargingIsExcluded = Math.max(0, chargingW - activePower.getActivePower() + Math.min(0, homeBatteryPowerW));
 
         int currentChargeAmps = Math.round(chargingW/voltage);//TODO this could be lower than the minimum when charging is just being started!!
+        int heldChargeAmps = (requestedChargingA > 0 && chargingW > 0) ? requestedChargingA : currentChargeAmps;
 
         if (!(chargingStrategy.getType().equals(EVChargingStrategy.Type.EXP_OPT1) || chargingStrategy.getType().equals(EVChargingStrategy.Type.EXP_OPT2))) {
             optimalExportChargingService.reset();
@@ -59,7 +70,7 @@ public class PowerCalculator {
 
                 if (passedTimeInSec < 60) {
                     if (chargingW > 0) {
-                        yield currentChargeAmps;
+                        yield heldChargeAmps;
                     }
                 }
                 if (passedTimeInSec < 120) {
@@ -68,9 +79,8 @@ public class PowerCalculator {
                     }
                 }
                 if (solarYieldW == 0 && chargingW > 0) {
-                    int diffAmps = newChargingAmps - currentChargeAmps;
-                    if (diffAmps > 0) {
-                        newChargingAmps = currentChargeAmps;
+                    if (newChargingAmps > heldChargeAmps) {
+                        newChargingAmps = heldChargeAmps;
                     }
                 }
                 yield newChargingAmps;

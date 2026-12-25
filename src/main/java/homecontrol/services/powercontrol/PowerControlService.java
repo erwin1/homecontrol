@@ -135,6 +135,7 @@ public class PowerControlService {
                     powerPeakService.getCurrentMonth15minPeak(),
                     tuple.getItem2(),
                     tuple.getItem3(),
+                    charger.getCurrentChargingAmps(),
                     configService.getMinimumChargingA(),
                     optimalExportChargingService);
 

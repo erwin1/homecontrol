@@ -92,6 +92,7 @@ public class PowerControlServiceUnitTest {
         when(homeBatteryPowerMeter.getCurrentReading()).thenReturn(Uni.createFrom().item(new BatteryMeterReading().setState_of_charge_pct(65)));
         when(inverter.getCurrentYield()).thenReturn(Uni.createFrom().item(3000));
         when(charger.getActivePowerW()).thenReturn(Uni.createFrom().item(1400));
+        when(charger.getCurrentChargingAmps()).thenReturn(7);
         calculatedAmps(10);
     }
 
@@ -254,7 +255,7 @@ public class PowerControlServiceUnitTest {
             service.controlEVCharging();
 
             verify(powerCalculator).calculateOptimalChargingA(
-                    same(exp), same(activePower), eq(-300), eq(65), eq(2500), eq(3000), eq(1400), eq(6),
+                    same(exp), same(activePower), eq(-300), eq(65), eq(2500), eq(3000), eq(1400), eq(7), eq(6),
                     same(optimalExportChargingService));
         }
 
@@ -264,7 +265,7 @@ public class PowerControlServiceUnitTest {
 
             InOrder inOrder = inOrder(batteryControlService, powerCalculator);
             inOrder.verify(batteryControlService).set(same(batteryPower));
-            inOrder.verify(powerCalculator).calculateOptimalChargingA(any(), any(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), any());
+            inOrder.verify(powerCalculator).calculateOptimalChargingA(any(), any(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), any());
         }
 
         @Test
@@ -396,7 +397,7 @@ public class PowerControlServiceUnitTest {
 
         @Test
         void calculatorFailure_alerts() {
-            when(powerCalculator.calculateOptimalChargingA(any(), any(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), any()))
+            when(powerCalculator.calculateOptimalChargingA(any(), any(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), any()))
                     .thenThrow(new IllegalStateException("boom"));
 
             service.controlEVCharging();
@@ -460,7 +461,7 @@ public class PowerControlServiceUnitTest {
     }
 
     private void calculatedAmps(int amps) {
-        when(powerCalculator.calculateOptimalChargingA(any(), any(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), any()))
+        when(powerCalculator.calculateOptimalChargingA(any(), any(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), any()))
                 .thenReturn(amps);
     }
 }
