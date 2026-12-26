@@ -54,7 +54,6 @@ public class SlackService implements NotificationService {
                 payload.put("username", "homecontrol");
                 payload.put("text", text);
                 payload.put("icon_emoji", ":electric_plug:");
-                System.out.println("body = " + payload.toString());
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(slackUrl))
                         .timeout(Duration.ofSeconds(10))

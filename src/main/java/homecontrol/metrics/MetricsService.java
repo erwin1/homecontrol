@@ -87,7 +87,6 @@ public class MetricsService {
     private void sendSummary(String label, ZonedDateTime start, ZonedDateTime end) throws IOException {
         List<CombinedMetrics> metrics = getCombinedMetrics(start, end, "day");
         CombinedMetrics totals = calculateTotals(metrics);
-        metrics.stream().forEach(m -> System.out.println(m.getTimestamp()+" in="+m.getImport()+" ex="+m.getExport()+" ev="+m.getEV()+" pv="+m.getPV()));
         BigDecimal totalUsage = totals.getTotalUsage();
         BigDecimal totalUsageWithoutEV = totals.getTotalUsageWithoutEV();
         BigDecimal gridImportHome = totals.getImport().subtract(totals.getEV());
@@ -284,7 +283,6 @@ public class MetricsService {
                     v = new CombinedMetrics();
                     v.setTimestamp(m.getTimestamp());
                 }
-                System.out.println("IMPORT "+m.getValuet1()+" "+m.getValuet2());
                 v.setHomeBatteryImportt1(m.getValuet1());
                 v.setHomeBatteryImportt2(m.getValuet2());
                 return v;
@@ -297,7 +295,6 @@ public class MetricsService {
                     v = new CombinedMetrics();
                     v.setTimestamp(m.getTimestamp());
                 }
-                System.out.println("EXPORt "+m.getValuet1()+" "+m.getValuet2());
                 v.setHomeBatteryExportt1(m.getValuet1());
                 v.setHomeBatteryExportt2(m.getValuet2());
                 return v;

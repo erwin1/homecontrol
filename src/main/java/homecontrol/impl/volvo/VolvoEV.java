@@ -156,7 +156,6 @@ public class VolvoEV implements ElectricVehicle {
     @Override
     public void debug() {
         String accessToken = volvoTokenService.getAccessToken();
-        System.out.println("accessToken = " + accessToken);
         HttpRequest request = HttpRequest.newBuilder()
                 .timeout(Duration.ofSeconds(10))
                 .uri(URI.create("https://api.volvocars.com/connected-vehicle/v2/vehicles"))

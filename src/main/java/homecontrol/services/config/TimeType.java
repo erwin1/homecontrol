@@ -10,7 +10,6 @@ public enum TimeType {
 
     public static TimeType getTimeType(Clock clock) {
         LocalDateTime now = LocalDateTime.now(clock);
-        System.out.println(now);
         if (now.getDayOfWeek().equals(DayOfWeek.SATURDAY) || now.getDayOfWeek().equals(DayOfWeek.SUNDAY)) {
             return OFF;
         }

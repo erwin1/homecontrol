@@ -114,7 +114,6 @@ public class TeslaAPIClient {
         if (accessToken == null) {
             accessToken = getAccessToken(refreshToken);
         }
-        System.out.println("accessToken = " + accessToken);
         HttpRequest request = HttpRequest.newBuilder()
                 .timeout(Duration.ofSeconds(10))
                 .uri(URI.create(BASE + "/api/1/vehicles"))

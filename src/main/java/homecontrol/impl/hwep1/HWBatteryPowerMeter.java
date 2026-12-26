@@ -48,7 +48,6 @@ public class HWBatteryPowerMeter implements HomeBatteryPowerMeter {
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
-        System.out.println("object = " + object);
         return Uni.createFrom().item(
                 new BatteryPower(
                         object.getInteger("power_w"),
