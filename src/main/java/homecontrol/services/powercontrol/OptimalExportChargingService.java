@@ -26,7 +26,16 @@ public class OptimalExportChargingService {
 
     private int holdAtMinChargingCounter = 0;
 
+    private String lastReason = "";
+
     public OptimalExportChargingService() {
+    }
+
+    /**
+     * @return why the last {@link #tick} chose its charge current, for the decision log
+     */
+    public String getLastReason() {
+        return lastReason;
     }
 
     /**
@@ -41,6 +50,7 @@ public class OptimalExportChargingService {
         //add battery usage to grid usage
         gridPowerW = gridPowerW - Math.min(homeBatteryPowerW, 0);
 
+        String reserveNote = "";
         //if battery soc below 80% -> add 800W fictional grid usage minus what the battery is already using to allow for 800W battery charging
         if (homeBatterySoC < 80) {
             int hourOfDay = LocalDateTime.now().getHour();
@@ -52,6 +62,7 @@ public class OptimalExportChargingService {
             }
             log.log(Level.INFO, "leaving room for home battery charging "+forHomeBatteryCharging+"W");
             gridPowerW = gridPowerW + forHomeBatteryCharging - Math.max(homeBatteryPowerW, 0);
+            reserveNote = " (" + forHomeBatteryCharging + "W reserved for home battery)";
         }
 
         if (gridPowerW <= 0) {
@@ -64,6 +75,7 @@ public class OptimalExportChargingService {
             int totalAvailableForChargingAmps = Math.round(totalAvailableForChargingWatts / voltage);
 
             if (totalAvailableForChargingAmps >= minChargeAmps) {
+                lastReason = "follow surplus " + surplusWatts + "W";
                 if (currentChargingA == totalAvailableForChargingWatts) {
                     log.log(Level.INFO, "Surplus {0}W → No change needed charging at {1}A", new Object[]{surplusWatts, currentChargingA});
                 } else {
@@ -74,9 +86,11 @@ public class OptimalExportChargingService {
                 // Surplus below minChargeAmps but solar is producing well → charge at minimum
                 // to consume remaining solar rather than exporting it
                 currentChargingA = minChargeAmps;
+                lastReason = "charge at minimum: solar " + solarYieldW + "W >= " + solarYieldThresholdW + "W and available " + totalAvailableForChargingWatts + "W >= " + minSurplusW + "W";
                 log.log(Level.INFO, "Surplus {0}W below minimum but solar {1}W >= threshold {2}W → available for charging: {3}W >= {4}W → charging at {5}A",
                         new Object[]{surplusWatts, solarYieldW, solarYieldThresholdW, totalAvailableForChargingWatts, minSurplusW, minChargeAmps});
             } else {
+                lastReason = "available " + totalAvailableForChargingWatts + "W below minimum charging";
                 log.log(Level.FINE, "Surplus {0}W insufficient to start charging (need {1}W)",
                         new Object[]{surplusWatts, minChargeAmps * voltage});
             }
@@ -95,6 +109,7 @@ public class OptimalExportChargingService {
                 // -----------------------------------------------------------------
                 // Throttle: result stays at or above minChargeAmps — straightforward reduction
                 // -----------------------------------------------------------------
+                lastReason = "throttle for import " + gridPowerW + "W";
                 if (currentChargingA == throttledAmps) {
                     log.log(Level.INFO, "Import {0}W → No change need charging at {1}A", new Object[]{gridPowerW, currentChargingA});
                 } else {
@@ -105,6 +120,7 @@ public class OptimalExportChargingService {
 
             } else if (solarYieldThresholdW > 0 && solarYieldW >= solarYieldThresholdW && gridPowerWithoutChargingW < 0 && -gridPowerWithoutChargingW > minSurplusW) {
                 currentChargingA = minChargeAmps;
+                lastReason = "charge at minimum: solar " + solarYieldW + "W >= " + solarYieldThresholdW + "W and available " + -gridPowerWithoutChargingW + "W > " + minSurplusW + "W";
                 log.log(Level.INFO, "Surplus {0}W below minimum but solar {1}W >= threshold {2}W → available for charging: {3}W > {4}W → charging at {5}A",
                         new Object[]{-gridPowerWithoutChargingW, solarYieldW, solarYieldThresholdW, -gridPowerWithoutChargingW, minSurplusW, minChargeAmps});
             } else {
@@ -113,12 +129,14 @@ public class OptimalExportChargingService {
                 // -----------------------------------------------------------------
 
                 if (currentChargingA <= 0) {
+                    lastReason = "not charging: import " + gridPowerW + "W";
                     log.log(Level.INFO, "Import {0}W - not charging.", new Object[]{gridPowerW});
                 } else if (!flag1 && !flag2) {
                     // First tick below threshold — hold, set flag 1
                     log.log(Level.INFO, "Import {0}W would push below {1}A (throttled={2}A) — holding at {3}A, flag1 set",
                             new Object[]{gridPowerW, minChargeAmps, throttledAmps, currentChargingA});
                     flag1 = true;
+                    lastReason = "import " + gridPowerW + "W: hold current for one cycle";
 
                 } else if (flag1 && !flag2) {
                     // Second tick — drop to minChargeAmps, start hold counter, set flag 2
@@ -126,16 +144,19 @@ public class OptimalExportChargingService {
                     flag1 = false;
                     flag2 = true;
                     holdAtMinChargingCounter = 1;
+                    lastReason = "import " + gridPowerW + "W: hold at minimum 1/" + maxHoldAtMinCharging;
                     log.log(Level.INFO, "Import persists — set to {0}A, flag2 set, holdCounter={1}/{2}",
                             new Object[]{minChargeAmps, holdAtMinChargingCounter, maxHoldAtMinCharging});
 
                 } else if (flag2 && holdAtMinChargingCounter < maxHoldAtMinCharging) {
                     // Holding at minChargeAmps — increment counter
                     holdAtMinChargingCounter++;
+                    lastReason = "import " + gridPowerW + "W: hold at minimum " + holdAtMinChargingCounter + "/" + maxHoldAtMinCharging;
                     log.log(Level.INFO, "Holding at {0}A, holdCounter={1}/{2}", new Object[]{minChargeAmps, holdAtMinChargingCounter, maxHoldAtMinCharging});
 
                 } else {
                     // Hold period exhausted — stop charging
+                    lastReason = "import " + gridPowerW + "W: hold period exhausted (" + holdAtMinChargingCounter + "/" + maxHoldAtMinCharging + "): stop";
                     log.log(Level.INFO, "Hold period exhausted (holdCounter={0}/{1}) — stopping charging",
                             new Object[]{holdAtMinChargingCounter, maxHoldAtMinCharging});
                     currentChargingA = 0;
@@ -147,10 +168,12 @@ public class OptimalExportChargingService {
                         if (minChargeAmps * voltage > allowedImportW) {
                             log.log(Level.INFO, "{0}A and {1}A (minimum charging) are above allowed import {2}. stopping charging.", new Object[]{currentChargingA, minChargeAmps, allowedImportW});
                             currentChargingA = 0;
+                            lastReason += "; minimum above allowed import " + allowedImportW + "W: stop";
                             clearFlags();
                         } else {
                             log.log(Level.INFO, "{0}A is above allowed import {1}. set charging to minimum {2}.", new Object[]{currentChargingA, allowedImportW, minChargeAmps});
                             currentChargingA = minChargeAmps;
+                            lastReason += "; above allowed import " + allowedImportW + "W: reduce to minimum";
                         }
                     }
                 }
@@ -158,6 +181,7 @@ public class OptimalExportChargingService {
             }
         }
 
+        lastReason += reserveNote;
         return currentChargingA;
     }
 

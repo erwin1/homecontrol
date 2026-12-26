@@ -399,6 +399,31 @@ public class PowerCalculatorTest {
         assertEquals("follow peak budget", reasonFor("00:17:27", 6682, 682, 234, 7124, 500, 6088, 29));
     }
 
+    private String expOptReasonFor(int gridW, int peakW, int homeBatterySoC, int solarW, int chargingW) {
+        powerCalculator.calculateOptimalChargingA(expOpt1, activePower("05:05:05", gridW, 0), 0, homeBatterySoC, peakW, solarW, chargingW, minimumChargingA, optimalExportChargingService);
+        return powerCalculator.getLastDecision().reason();
+    }
+
+    @Test
+    public void testExpOptDecisionReasons() {
+        assertEquals("follow surplus 500W", expOptReasonFor(-500, 10000, 100, 3000, 1500));
+        assertEquals("charge at minimum: solar 1200W >= 100W and available 500W >= 500W", expOptReasonFor(-500, 10000, 100, 1200, 0));
+        assertEquals("available 400W below minimum charging", expOptReasonFor(-400, 10000, 100, 1200, 0));
+        assertEquals("throttle for import 440W", expOptReasonFor(440, 10000, 100, 0, 2200));
+        assertEquals("charge at minimum: solar 1200W >= 100W and available 600W > 500W", expOptReasonFor(500, 10000, 100, 1200, 1100));
+        assertEquals("not charging: import 300W", expOptReasonFor(300, 10000, 100, 0, 0));
+        assertTrue(expOptReasonFor(-2000, 10000, 50, 3000, 1500).endsWith("W reserved for home battery)"));
+    }
+
+    @Test
+    public void testExpOptDecisionReasonsWhileHolding() {
+        assertEquals("import 1500W: hold current for one cycle", expOptReasonFor(1500, 10000, 100, 0, 1540));
+        assertEquals("import 1500W: hold at minimum 1/2", expOptReasonFor(1500, 10000, 100, 0, 1540));
+        assertEquals("import 1500W: hold at minimum 2/2", expOptReasonFor(1500, 10000, 100, 0, 1100));
+        assertEquals("import 1500W: hold period exhausted (2/2): stop", expOptReasonFor(1500, 10000, 100, 0, 1100));
+        assertTrue(expOptReasonFor(1500, 100, 100, 0, 1540).contains("minimum above allowed import"));
+    }
+
     @Test
     public void testDecisionRecordsInputsAndOutcome() {
         ActivePower ap = new ActivePower(ZonedDateTime.parse("2023-10-23T00:17:27+02:00"), 6682, 682, new BigDecimal(234));

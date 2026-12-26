@@ -20,6 +20,12 @@ function hourOf(d) { return parseInt(d.time.substring(11, 13), 10); }
 function minuteOf(d) { return parseInt(d.time.substring(14, 16), 10); }
 function hhmm(d) { return d.time.substring(11, 16); }
 
+/**
+ * PV power the car could use: the export if the car were not charging, without what the home battery
+ * delivers. Same calculation as exportWhenChargingIsExcluded in PowerCalculator.
+ */
+function pvSurplusW(d) { return Math.max(0, d.chargingW - d.gridW + Math.min(0, d.homeBatteryW)); }
+
 function today() {
     const now = new Date();
     const pad = n => String(n).padStart(2, '0');
@@ -71,11 +77,15 @@ function summarize(rows) {
         if (rows[i].newA !== rows[i - 1].newA) changes++;
     }
     const chargedWh = rows.reduce((sum, d) => sum + d.chargingW / 60, 0);
+    const solarWh = rows.reduce((sum, d) => sum + d.solarW / 60, 0);
+    const maxSolar = rows.reduce((max, d) => d.solarW > max.solarW ? d : max, rows[0]);
     const target = rows[rows.length - 1].targetPeakW;
 
     return `<span>Highest quarter-hour average: <strong>${highest.periodAverageW} W</strong> (${hhmm(highest)}, target ${target} W)</span>` +
         `<span>Current changes: <strong>${changes}</strong> in ${rows.length} cycles</span>` +
-        `<span>Charged: <strong>${(chargedWh / 1000).toFixed(1)} kWh</strong></span>`;
+        `<span>Charged: <strong>${(chargedWh / 1000).toFixed(1)} kWh</strong></span>` +
+        `<span>Solar in these cycles: <strong>${(solarWh / 1000).toFixed(1)} kWh</strong>` +
+        (maxSolar.solarW > 0 ? ` (max ${maxSolar.solarW} W at ${hhmm(maxSolar)})` : '') + `</span>`;
 }
 
 function render(message) {
@@ -94,6 +104,8 @@ function render(message) {
         datasets: [
             {label: 'Grid (W)', data: rows.map(d => d.gridW), borderColor: color('--color-gridin', '#e3110e'), yAxisID: 'y'},
             {label: 'EV charging (W)', data: rows.map(d => d.chargingW), borderColor: color('--color-ev', '#25a5f5'), yAxisID: 'y'},
+            {label: 'Solar (W)', data: rows.map(d => d.solarW), borderColor: color('--color-pv', '#43de66'), backgroundColor: 'rgba(67,222,102,0.15)', fill: 'origin', yAxisID: 'y'},
+            {label: 'PV surplus for EV (W)', data: rows.map(pvSurplusW), borderColor: '#15803d', borderDash: [4, 3], yAxisID: 'y'},
             {label: 'Quarter-hour average (W)', data: rows.map(d => d.periodAverageW), borderColor: color('--color-gridinnoev', '#ff9b4a'), yAxisID: 'y'},
             {label: 'Target peak (W)', data: rows.map(d => d.targetPeakW), borderColor: '#64748b', borderDash: [6, 4], yAxisID: 'y'},
             {label: 'Requested (A)', data: rows.map(d => d.newA), borderColor: '#1e293b', stepped: true, yAxisID: 'amps'},
@@ -129,7 +141,6 @@ function render(message) {
                             'Reason: ' + d.reason,
                             'Previously requested: ' + d.requestedA + ' A',
                             'Power difference: ' + d.powerDifferenceW + ' W',
-                            'Solar: ' + d.solarW + ' W',
                             'Home battery: ' + d.homeBatteryW + ' W (' + d.homeBatterySoCPct + '%)',
                             'Voltage: ' + d.voltage + ' V',
                         ];

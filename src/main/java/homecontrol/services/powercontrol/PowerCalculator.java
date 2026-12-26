@@ -81,7 +81,7 @@ public class PowerCalculator {
             }
             case EXP_OPT1, EXP_OPT2 -> {
                 chargeAtAmps = optimalExportChargingService.tick(activePower.getActivePower(), homeBatteryPowerW, homeBatterySoCPct, chargingW, powerDifferenceW, voltage, minimumChargingA, 32, solarYieldW, chargingStrategy.getMinPowerExportW(), chargingStrategy.getMinSolarYieldW(), chargingStrategy.getMaxHoldAtMinCharging());
-                reason = "export state machine";
+                reason = optimalExportChargingService.getLastReason();
             }
             case MAX -> {
                 chargeAtAmps = (int)((chargingW + powerDifferenceW)/voltage);
