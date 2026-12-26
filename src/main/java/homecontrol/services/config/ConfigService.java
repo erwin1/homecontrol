@@ -284,7 +284,7 @@ public class ConfigService {
         }
         if (getP2().equals(EVChargingStrategy.Type.EXP_OPT1)) {
             p2 = new EVChargingStrategy(getP2(), getMinimumPVYieldExp1(), getMinimumExportExp1(), getMaxHoldAtMinChargingExp1());
-        } else if (getP1().equals(EVChargingStrategy.Type.EXP_OPT2)) {
+        } else if (getP2().equals(EVChargingStrategy.Type.EXP_OPT2)) {
             p2 = new EVChargingStrategy(getP2(), getMinimumPVYieldExp2(), getMinimumExportExp2(), getMaxHoldAtMinChargingExp2());
         } else {
             p2 = new EVChargingStrategy(getP2());
@@ -298,14 +298,14 @@ public class ConfigService {
         }
         if (getO1().equals(EVChargingStrategy.Type.EXP_OPT1)) {
             o1 = new EVChargingStrategy(getO1(), getMinimumPVYieldExp1(), getMinimumExportExp1(), getMaxHoldAtMinChargingExp1());
-        } else if (getP1().equals(EVChargingStrategy.Type.EXP_OPT2)) {
+        } else if (getO1().equals(EVChargingStrategy.Type.EXP_OPT2)) {
             o1 = new EVChargingStrategy(getO1(), getMinimumPVYieldExp2(), getMinimumExportExp2(), getMaxHoldAtMinChargingExp2());
         } else {
             o1 = new EVChargingStrategy(getO1());
         }
         if (getO2().equals(EVChargingStrategy.Type.EXP_OPT1)) {
             o2 = new EVChargingStrategy(getO2(), getMinimumPVYieldExp1(), getMinimumExportExp1(), getMaxHoldAtMinChargingExp1());
-        } else if (getO1().equals(EVChargingStrategy.Type.EXP_OPT2)) {
+        } else if (getO2().equals(EVChargingStrategy.Type.EXP_OPT2)) {
             o2 = new EVChargingStrategy(getO2(), getMinimumPVYieldExp2(), getMinimumExportExp2(),getMaxHoldAtMinChargingExp2());
         } else {
             o2 = new EVChargingStrategy(getO2());

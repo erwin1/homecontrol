@@ -134,8 +134,10 @@ public class MetricsLogger {
                 writer.write(tsString+","+ data.getTotal_power_export_t2_kwh()+"\n");
             }
 
-            try (BufferedWriter writer = Files.newBufferedWriter(gas, StandardOpenOption.CREATE,StandardOpenOption.APPEND)) {
-                writer.write(tsString+","+ data.getTotal_gas_m3()+"\n");
+            if (data.getTotal_gas_m3() != null) {
+                try (BufferedWriter writer = Files.newBufferedWriter(gas, StandardOpenOption.CREATE,StandardOpenOption.APPEND)) {
+                    writer.write(tsString+","+ data.getTotal_gas_m3()+"\n");
+                }
             }
         } catch(Exception e) {
             e.printStackTrace();

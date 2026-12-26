@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 public class HWEP1ClientTest {
     private final HWEP1Client hwep1Client = new HWEP1Client();
@@ -35,6 +36,13 @@ public class HWEP1ClientTest {
         assertEquals("240401174500", telegram.getMontly_power_peak_timestamp());
     }
 
+    @Test
+    public void missingGasReading_stillParsesPower() {
+        Telegram telegram = hwep1Client.parseTelegram(body.replace("0-1:24.2.3(231104110500W)(02127.995*m3)\n", ""));
+        assertNull(telegram.getTotal_gas_m3());
+        assertEquals(777, telegram.getActive_power_import_w());
+        assertEquals(3018, telegram.getMontly_power_peak_w());
+    }
 
     String body = "/FLU5\\XXXXXXXX_A\n" +
             "\n" +
