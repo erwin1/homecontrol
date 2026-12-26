@@ -1,5 +1,6 @@
 package homecontrol.resources;
 
+import homecontrol.impl.volvo.VolvoTokenService;
 import homecontrol.metrics.ReportConfig;
 import homecontrol.services.config.*;
 import homecontrol.services.ev.Charger;
@@ -37,6 +38,9 @@ public class ConfigResource {
     ReportConfig reportConfig;
 
     @Inject
+    VolvoTokenService volvoTokenService;
+
+    @Inject
     Template config;
 
     @GET
@@ -66,7 +70,8 @@ public class ConfigResource {
                 .data("maxHoldAtMinChargingExp2", configService.getMaxHoldAtMinChargingExp2())
                 .data("tariffEntries", configService.getTariffEntries())
                 .data("allNotificationTypes", NotificationType.values())
-                .data("enabledNotificationTypes", configService.getEnabledNotificationTypes());
+                .data("enabledNotificationTypes", configService.getEnabledNotificationTypes())
+                .data("volvo", volvoTokenService.getStatus());
     }
 
     @POST

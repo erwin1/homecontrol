@@ -127,6 +127,11 @@
     transform: translateY(0);
 }
 
+a.button {
+    display: inline-block;
+    text-decoration: none;
+}
+
 .inline-form-group {
     display: inline-block;
     margin-right: var(--spacing-md);

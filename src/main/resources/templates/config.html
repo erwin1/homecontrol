@@ -235,6 +235,20 @@ HOURS
                 </div>
             </div>
         </form>
+
+        <div class="config-card">
+            <h2>Volvo</h2>
+            <p>Log in with Volvo ID to (re)authorize access to the car.</p>
+            <table style="margin-bottom: var(--spacing-md); border-collapse: collapse;">
+                <tr><td style="padding: 2px 16px 2px 0;">Refresh token</td><td style="padding: 2px 0;">{#if volvo.refreshTokenPresent}present{#else}<strong>missing</strong>, log in below{/if}</td></tr>
+                <tr><td style="padding: 2px 16px 2px 0;">Refresh token stored</td><td style="padding: 2px 0;">{volvo.refreshTokenStoredAt ?: '-'}</td></tr>
+                <tr><td style="padding: 2px 16px 2px 0;">Last refresh</td><td style="padding: 2px 0;">{#if volvo.lastRefreshAt}{volvo.lastRefreshAt} ({#if volvo.lastRefreshOk}OK{#else}<strong>failed</strong>: {volvo.lastRefreshError ?: 'unknown error'}{/if}){#else}- (none since startup){/if}</td></tr>
+                <tr><td style="padding: 2px 16px 2px 0;">Access token valid until</td><td style="padding: 2px 0;">{volvo.accessTokenExpiresAt ?: '-'}</td></tr>
+            </table>
+            <div class="form-actions">
+                <a href="https://raspi.local/volvo-setup" class="button">Volvo login</a>
+            </div>
+        </div>
     </div>
 
 </body>
