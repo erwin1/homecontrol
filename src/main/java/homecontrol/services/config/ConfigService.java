@@ -5,10 +5,16 @@ import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
-import java.io.FileReader;
-import java.io.FileWriter;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.Reader;
+import java.io.Writer;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.logging.Level;
@@ -19,6 +25,8 @@ import java.util.stream.Collectors;
 public class ConfigService {
     private static final Logger LOGGER = Logger.getLogger(ConfigService.class.getName());
     private final TreeMap<LocalDate, BigDecimal> mutableTariffs = new TreeMap<>();
+    Path configFile = Path.of("config/application.properties");
+
     @ConfigProperty(name = "max15minpeak")
     int max15minPeak;
 
@@ -284,60 +292,24 @@ public class ConfigService {
     public EVChargingConfigs getEVChargingConfigs() {
         EVChargingConfigs evChargingConfig = new EVChargingConfigs();
 
-        EVChargingStrategy p1, p2, p3, o1, o2, o3;
-        if (getP1().equals(EVChargingStrategy.Type.EXP_OPT1)) {
-            p1 = new EVChargingStrategy(getP1(), getMinimumPVYieldExp1(), getMinimumExportExp1(), getMaxHoldAtMinChargingExp1());
-        } else if (getP1().equals(EVChargingStrategy.Type.EXP_OPT2)) {
-            p1 = new EVChargingStrategy(getP1(), getMinimumPVYieldExp2(), getMinimumExportExp2(), getMaxHoldAtMinChargingExp2());
-        } else {
-            p1 = new EVChargingStrategy(getP1());
-        }
-        if (getP2().equals(EVChargingStrategy.Type.EXP_OPT1)) {
-            p2 = new EVChargingStrategy(getP2(), getMinimumPVYieldExp1(), getMinimumExportExp1(), getMaxHoldAtMinChargingExp1());
-        } else if (getP2().equals(EVChargingStrategy.Type.EXP_OPT2)) {
-            p2 = new EVChargingStrategy(getP2(), getMinimumPVYieldExp2(), getMinimumExportExp2(), getMaxHoldAtMinChargingExp2());
-        } else {
-            p2 = new EVChargingStrategy(getP2());
-        }
-        if (getP3().equals(EVChargingStrategy.Type.EXP_OPT1)) {
-            p3 = new EVChargingStrategy(getP3(), getMinimumPVYieldExp1(), getMinimumExportExp1(), getMaxHoldAtMinChargingExp1());
-        } else if (getP3().equals(EVChargingStrategy.Type.EXP_OPT2)) {
-            p3 = new EVChargingStrategy(getP3(), getMinimumPVYieldExp2(), getMinimumExportExp2(), getMaxHoldAtMinChargingExp2());
-        } else {
-            p3 = new EVChargingStrategy(getP3());
-        }
-        if (getO1().equals(EVChargingStrategy.Type.EXP_OPT1)) {
-            o1 = new EVChargingStrategy(getO1(), getMinimumPVYieldExp1(), getMinimumExportExp1(), getMaxHoldAtMinChargingExp1());
-        } else if (getO1().equals(EVChargingStrategy.Type.EXP_OPT2)) {
-            o1 = new EVChargingStrategy(getO1(), getMinimumPVYieldExp2(), getMinimumExportExp2(), getMaxHoldAtMinChargingExp2());
-        } else {
-            o1 = new EVChargingStrategy(getO1());
-        }
-        if (getO2().equals(EVChargingStrategy.Type.EXP_OPT1)) {
-            o2 = new EVChargingStrategy(getO2(), getMinimumPVYieldExp1(), getMinimumExportExp1(), getMaxHoldAtMinChargingExp1());
-        } else if (getO2().equals(EVChargingStrategy.Type.EXP_OPT2)) {
-            o2 = new EVChargingStrategy(getO2(), getMinimumPVYieldExp2(), getMinimumExportExp2(),getMaxHoldAtMinChargingExp2());
-        } else {
-            o2 = new EVChargingStrategy(getO2());
-        }
-        if (getO3().equals(EVChargingStrategy.Type.EXP_OPT1)) {
-            o3 = new EVChargingStrategy(getO3(), getMinimumPVYieldExp1(), getMinimumExportExp1(), getMaxHoldAtMinChargingExp1());
-        } else if (getO3().equals(EVChargingStrategy.Type.EXP_OPT2)) {
-            o3 = new EVChargingStrategy(getO3(), getMinimumPVYieldExp2(), getMinimumExportExp2(), getMaxHoldAtMinChargingExp2());
-        } else {
-            o3 = new EVChargingStrategy(getO3());
-        }
+        evChargingConfig.addConfig(getBatteryLevelX(), TimeType.PEAK, createStrategy(getP1()));
+        evChargingConfig.addConfig(getBatteryLevelX(), TimeType.OFF, createStrategy(getO1()));
 
-        evChargingConfig.addConfig(getBatteryLevelX(), TimeType.PEAK, p1);
-        evChargingConfig.addConfig(getBatteryLevelX(), TimeType.OFF, o1);
+        evChargingConfig.addConfig(getBatteryLevelY(), TimeType.PEAK, createStrategy(getP2()));
+        evChargingConfig.addConfig(getBatteryLevelY(), TimeType.OFF, createStrategy(getO2()));
 
-        evChargingConfig.addConfig(getBatteryLevelY(), TimeType.PEAK, p2);
-        evChargingConfig.addConfig(getBatteryLevelY(), TimeType.OFF, o2);
-
-        evChargingConfig.addConfig(100, TimeType.PEAK, p3);
-        evChargingConfig.addConfig(100, TimeType.OFF, o3);
+        evChargingConfig.addConfig(100, TimeType.PEAK, createStrategy(getP3()));
+        evChargingConfig.addConfig(100, TimeType.OFF, createStrategy(getO3()));
 
         return evChargingConfig;
+    }
+
+    private EVChargingStrategy createStrategy(EVChargingStrategy.Type type) {
+        return switch (type) {
+            case EXP_OPT1 -> new EVChargingStrategy(type, getMinimumPVYieldExp1(), getMinimumExportExp1(), getMaxHoldAtMinChargingExp1());
+            case EXP_OPT2 -> new EVChargingStrategy(type, getMinimumPVYieldExp2(), getMinimumExportExp2(), getMaxHoldAtMinChargingExp2());
+            case EXP, MAX, MAX_OPT -> new EVChargingStrategy(type);
+        };
     }
 
     public Optional<BigDecimal> getTariffFor(LocalDate month) {
@@ -353,11 +325,12 @@ public class ConfigService {
         return new ArrayList<>(mutableTariffs.entrySet());
     }
 
-    public void persist() {
+    public synchronized void persist() {
         try {
             Properties properties = new Properties();
-            properties.load(new FileReader("config/application.properties"));
-            System.out.println("properties = " + properties);
+            try (Reader reader = Files.newBufferedReader(configFile)) {
+                properties.load(reader);
+            }
             properties.setProperty("batteryLevelX", String.valueOf(getBatteryLevelX()));
             properties.setProperty("batteryLevelY", String.valueOf(getBatteryLevelY()));
             properties.setProperty("minimumPVYieldExp1", String.valueOf(getMinimumPVYieldExp1()));
@@ -385,9 +358,24 @@ public class ConfigService {
                     .forEach(properties::remove);
             mutableTariffs.forEach((date, value) ->
                     properties.setProperty("tariff." + date, value.toPlainString()));
-            properties.store(new FileWriter("config/application.properties"), "config changed by app");
+            store(properties);
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    /**
+     * Writes to a temporary file first and then replaces the config file in one step, so a crash or
+     * power cut while saving never leaves a partial config file behind.
+     */
+    private void store(Properties properties) throws IOException {
+        Path tempFile = configFile.resolveSibling(configFile.getFileName() + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(tempFile.toFile());
+             Writer writer = new OutputStreamWriter(out, StandardCharsets.UTF_8)) {
+            properties.store(writer, "config changed by app");
+            //make sure the content is on disk before the rename
+            out.getFD().sync();
+        }
+        Files.move(tempFile, configFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }
 }
