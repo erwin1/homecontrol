@@ -74,6 +74,9 @@ public class ConfigService {
     @ConfigProperty(name = "minimumChargingA")
     int minimumChargingA;
 
+    @ConfigProperty(name = "EVCHARGING_FAILSAFE_A", defaultValue = "6")
+    int failSafeChargingA;
+
     @ConfigProperty(name = "tariff")
     Optional<Map<String, String>> tariffConfig;
 
@@ -260,6 +263,13 @@ public class ConfigService {
 
     public void setMinimumChargingA(int minimumChargingA) {
         this.minimumChargingA = minimumChargingA;
+    }
+
+    /**
+     * @return the current to fall back to when the control loop keeps failing, 0 (or less) = stop charging
+     */
+    public int getFailSafeChargingA() {
+        return failSafeChargingA;
     }
 
     public Set<NotificationType> getEnabledNotificationTypes() {

@@ -3,8 +3,8 @@ package homecontrol.resources;
 import homecontrol.impl.volvo.VolvoTokenService;
 import homecontrol.metrics.ReportConfig;
 import homecontrol.services.config.*;
-import homecontrol.services.ev.Charger;
 import homecontrol.services.notications.NotificationType;
+import homecontrol.services.powercontrol.EVControlService;
 import homecontrol.services.powercontrol.PowerPeakService;
 import homecontrol.services.powermeter.ElectricalPowerMeter;
 import io.quarkus.qute.Template;
@@ -24,7 +24,7 @@ import java.util.List;
 @Path("/config")
 public class ConfigResource {
     @Inject
-    Charger charger;
+    EVControlService evControlService;
     @Inject
     ElectricalPowerMeter powerMeter;
 
@@ -97,7 +97,7 @@ public class ConfigResource {
                                ) {
         if (mode.equals(Mode.OFF) && configService.getCurrentMode().equals(Mode.ON)) {
             //when turned off, make sure to set default settings to the charger
-            charger.changeChargingAmps(32, 230);
+            evControlService.releaseCharger();
         }
         configService.setCurrentMode(mode);
         configService.setBatteryMode(batteryMode);

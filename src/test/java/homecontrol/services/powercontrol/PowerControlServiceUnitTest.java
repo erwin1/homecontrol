@@ -425,15 +425,85 @@ public class PowerControlServiceUnitTest {
             verify(evControlService, never()).changeCharging(anyInt(), anyInt());
         }
 
-        /** Current behaviour: the error handler itself fails on an exception without stack trace. Flip to assertDoesNotThrow if guarded. */
         @Test
-        void exceptionWithoutStackTrace_escapesTheErrorHandler() {
+        void exceptionWithoutStackTrace_isAlerted() {
             RuntimeException noTrace = new RuntimeException("no trace");
             noTrace.setStackTrace(new StackTraceElement[0]);
             // thenAnswer, not thenThrow: Mockito's thenThrow refills the stack trace
             when(charger.getCurrentState(any())).thenAnswer(i -> { throw noTrace; });
 
-            assertThrows(ArrayIndexOutOfBoundsException.class, service::controlEVCharging);
+            assertDoesNotThrow(service::controlEVCharging);
+
+            verify(notificationService).sendNotification(eq(NotificationType.ERROR), contains("no trace"));
+        }
+    }
+
+    @Nested
+    class FailSafe {
+
+        @BeforeEach
+        void setup() {
+            when(configService.getFailSafeChargingA()).thenReturn(6);
+            when(evControlService.applyFailSafe()).thenReturn(true);
+        }
+
+        @Test
+        void singleFailure_doesNotApplyFailSafe() {
+            meterOffline();
+            service.controlEVCharging();
+            verify(evControlService, never()).applyFailSafe();
+        }
+
+        @Test
+        void secondFailureInARow_appliesFailSafeAndNotifies() {
+            meterOffline();
+            service.controlEVCharging();
+            service.controlEVCharging();
+            verify(evControlService).applyFailSafe();
+            verify(notificationService).sendNotification(eq(NotificationType.WARNING), contains("limited to 6A"));
+        }
+
+        @Test
+        void successInBetween_resetsTheCount() {
+            meterOffline();
+            service.controlEVCharging();
+            when(electricalPowerMeter.getActivePower()).thenReturn(Uni.createFrom().item(activePower));
+            service.controlEVCharging();
+            meterOffline();
+            service.controlEVCharging();
+            verify(evControlService, never()).applyFailSafe();
+        }
+
+        @Test
+        void nothingChanged_doesNotNotify() {
+            when(evControlService.applyFailSafe()).thenReturn(false);
+            meterOffline();
+            service.controlEVCharging();
+            service.controlEVCharging();
+            verify(notificationService, never()).sendNotification(eq(NotificationType.WARNING), anyString());
+        }
+
+        @Test
+        void failSafeFails_isRetriedNextCycle() {
+            when(evControlService.applyFailSafe()).thenThrow(new RuntimeException("charger offline"));
+            meterOffline();
+            service.controlEVCharging();
+            assertDoesNotThrow(service::controlEVCharging);
+            assertDoesNotThrow(service::controlEVCharging);
+            verify(evControlService, times(2)).applyFailSafe();
+        }
+
+        @Test
+        void switchedOffDuringFailingCycle_leavesChargerAlone() {
+            meterOffline();
+            service.controlEVCharging();
+            when(configService.getCurrentMode()).thenReturn(Mode.ON, Mode.OFF);
+            service.controlEVCharging();
+            verify(evControlService, never()).applyFailSafe();
+        }
+
+        private void meterOffline() {
+            when(electricalPowerMeter.getActivePower()).thenReturn(Uni.createFrom().failure(new RuntimeException("P1 offline")));
         }
     }
 

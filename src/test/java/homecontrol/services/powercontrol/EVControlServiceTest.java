@@ -325,9 +325,91 @@ public class EVControlServiceTest {
             verify(charger).stopCharging();
         }
 
-        private void connect(ChargerState.State chargerState) {
-            evControlService.handleChargerState(state(chargerState, T1));
+        @Test
+        void failedChange_isSentAgainEvenForThePreviousAmps() {
+            connect(ChargerState.State.InProgress);
+            evControlService.changeCharging(10, 230);
+            doThrow(new RuntimeException("timeout")).when(charger).changeChargingAmps(20, 230);
+            assertThrows(RuntimeException.class, () -> evControlService.changeCharging(20, 230));
+
+            evControlService.changeCharging(10, 230);
+
+            verify(charger, times(2)).changeChargingAmps(10, 230);
         }
+
+        @Test
+        void releaseCharger_soSameAmpsAreSentAgainAfterwards() {
+            connect(ChargerState.State.InProgress);
+            evControlService.changeCharging(10, 230);
+            evControlService.releaseCharger();
+            evControlService.changeCharging(10, 230);
+
+            verify(charger).changeChargingAmps(32, 230);
+            verify(charger, times(2)).changeChargingAmps(10, 230);
+        }
+    }
+
+    @Nested
+    class FailSafe {
+
+        @BeforeEach
+        void setup() {
+            when(configService.getFailSafeChargingA()).thenReturn(8);
+        }
+
+        @Test
+        void higherCurrent_isLoweredOnce() {
+            connect(ChargerState.State.InProgress);
+            evControlService.changeCharging(32, 230);
+            assertTrue(evControlService.applyFailSafe());
+            assertFalse(evControlService.applyFailSafe());
+            verify(charger, times(1)).changeChargingAmps(8, 230);
+        }
+
+        @Test
+        void lowerCurrent_isNotRaised() {
+            connect(ChargerState.State.InProgress);
+            evControlService.changeCharging(6, 230);
+            assertFalse(evControlService.applyFailSafe());
+            verify(charger, never()).changeChargingAmps(8, 230);
+        }
+
+        @Test
+        void notCharging_isNotStarted() {
+            connect(ChargerState.State.Waiting);
+            assertFalse(evControlService.applyFailSafe());
+            verifyNoInteractions(charger);
+        }
+
+        @Test
+        void chargingAtUnknownCurrentAfterRestart_isLimited() {
+            connect(ChargerState.State.InProgress);
+            assertTrue(evControlService.applyFailSafe());
+            verify(charger).changeChargingAmps(8, 230);
+        }
+
+        @Test
+        void unconfirmedChange_isLimitedEvenIfPreviousCurrentWasLower() {
+            connect(ChargerState.State.InProgress);
+            evControlService.changeCharging(6, 230);
+            doThrow(new RuntimeException("timeout")).when(charger).changeChargingAmps(32, 230);
+            assertThrows(RuntimeException.class, () -> evControlService.changeCharging(32, 230));
+            assertTrue(evControlService.applyFailSafe());
+            verify(charger).changeChargingAmps(8, 230);
+        }
+
+        @Test
+        void zero_stopsCharging() {
+            when(configService.getFailSafeChargingA()).thenReturn(0);
+            connect(ChargerState.State.InProgress);
+            evControlService.changeCharging(16, 230);
+            assertTrue(evControlService.applyFailSafe());
+            verify(charger).stopCharging();
+        }
+    }
+
+    private void connect(ChargerState.State chargerState) {
+        evControlService.handleChargerState(state(chargerState, T1));
     }
 
     private void inject(String field, Object value) throws ReflectiveOperationException {

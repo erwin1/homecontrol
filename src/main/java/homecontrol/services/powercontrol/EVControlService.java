@@ -34,7 +34,11 @@ public class EVControlService {
     private ChargerState storedChargerState;
     private ElectricVehicle connectedVehicle;
 
+    private static final int DEFAULT_VOLTAGE = 230;
+
     private Integer currentPowerA;
+    //the charger may or may not have applied the last change, so currentPowerA cannot be trusted
+    private boolean lastChangeFailed;
 
     public ElectricVehicle getConnectedVehicle() {
         return connectedVehicle;
@@ -114,21 +118,62 @@ public class EVControlService {
         boolean haveToCharge = powerA >= configService.getMinimumChargingA();
         LOGGER.log(Level.INFO,"haveToCharge=" + haveToCharge+ " currentPowerA="+currentPowerA+" powerA="+powerA+" chargerState="+ storedChargerState);
         if (haveToCharge) {
-            if (currentPowerA == null || powerA != currentPowerA.intValue()) {
-                metricsLogger.logEVCharging("CHANGEAMPS", powerA);
-                charger.changeChargingAmps(powerA, voltage);
-                currentPowerA = powerA;
+            if (currentPowerA == null || lastChangeFailed || powerA != currentPowerA.intValue()) {
+                sendChargingAmps(powerA, voltage);
             }
         } else {
-            if (currentPowerA != null || (storedChargerState != null && storedChargerState.getState().equals(ChargerState.State.InProgress))) {
+            if (mayBeCharging()) {
                 stopCharging();
             }
         }
     }
 
+    /**
+     * Limits charging to the configured fail-safe current, for when the control loop has no reliable input.
+     * Only ever lowers the current: it never starts charging or raises a lower current.
+     *
+     * @return true if the charger was changed
+     */
+    public boolean applyFailSafe() {
+        int failSafeA = configService.getFailSafeChargingA();
+        if (!mayBeCharging()) {
+            return false;
+        }
+        if (failSafeA <= 0) {
+            stopCharging();
+            return true;
+        }
+        if (currentPowerA != null && !lastChangeFailed && currentPowerA <= failSafeA) {
+            return false;
+        }
+        sendChargingAmps(failSafeA, DEFAULT_VOLTAGE);
+        return true;
+    }
+
+    /**
+     * Puts the charger back to its default maximum current, for when homecontrol no longer controls it.
+     */
+    public void releaseCharger() {
+        sendChargingAmps(32, DEFAULT_VOLTAGE);
+    }
+
+    private boolean mayBeCharging() {
+        return currentPowerA != null || lastChangeFailed
+                || (storedChargerState != null && storedChargerState.getState().equals(ChargerState.State.InProgress));
+    }
+
+    private void sendChargingAmps(int powerA, int voltage) {
+        metricsLogger.logEVCharging("CHANGEAMPS", powerA);
+        lastChangeFailed = true;
+        charger.changeChargingAmps(powerA, voltage);
+        lastChangeFailed = false;
+        currentPowerA = powerA;
+    }
+
     private void stopCharging() {
         charger.stopCharging();
         currentPowerA = null;
+        lastChangeFailed = false;
         metricsLogger.logEVCharging("STOP", 0);
     }
 

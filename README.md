@@ -64,6 +64,7 @@ EVCHARGING_CHARGER_APITOKEN=...            # Peblar only
 EVCHARGING_CHARGER_USERNAME=...            # SMA only
 EVCHARGING_CHARGER_PASSWORD=...            # SMA only
 EVCHARGING_CONSUMPTIONMETER_OFFSET=0       # optional, Wh added to the charger's meter reading
+EVCHARGING_FAILSAFE_A=6                    # optional, amps to fall back to when control keeps failing, 0 = stop (default 6)
 #SMA INVERTER
 EVCHARGING_INVERTER_IP=...
 #TESLA
@@ -113,6 +114,10 @@ This should return `"AccessMode" : "ReadWrite"`.
 To stop charging, homecontrol sets the charging current to 0 A, and this stays set on the charger. If homecontrol
 is not running, charging will not start when a car is plugged in. Switching the mode to OFF in the config page
 resets the current to 32 A.
+
+If the control loop fails 2 times in a row (e.g. the P1 meter is offline), homecontrol limits charging to
+`EVCHARGING_FAILSAFE_A` until it works again. This never starts charging or raises a lower current. Both supported
+chargers have a minimum of 6 A, so 1-5 results in 6 A. It cannot help when the charger itself is unreachable.
 
 When replacing a charger, set `EVCHARGING_CONSUMPTIONMETER_OFFSET` to the last logged meter reading of the old
 charger, so the charger energy history stays continuous.
