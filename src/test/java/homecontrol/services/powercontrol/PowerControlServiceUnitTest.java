@@ -126,6 +126,18 @@ public class PowerControlServiceUnitTest {
         }
 
         @Test
+        void waitingForTag_releasesHomeBatteryWithoutChangingCharging() throws EVException {
+            when(evControlService.isWaitingForTag()).thenReturn(true);
+
+            service.controlEVCharging();
+
+            verify(batteryControlService).onChargeEvent(ChargeEvent.NO_CHARGING);
+            verify(evControlService, never()).changeCharging(anyInt(), anyInt());
+            verify(evControlService, never()).getCurrentState(any());
+            verifyNoInteractions(electricalPowerMeter, inverter, powerCalculator, notificationService);
+        }
+
+        @Test
         void chargerStateIsPassedToEVControlServiceEveryCycle() {
             ChargerState state = chargerState(ChargerState.State.Waiting);
 

@@ -105,6 +105,14 @@ public class PowerControlService {
             return;
         }
 
+        if (evControlService.isWaitingForTag()) {
+            //the charger stays at 0A since the last unplug, which does not prevent scanning the tag
+            LOGGER.log(Level.INFO, "Waiting for the tag of the connected vehicle");
+            reportedFullyCharged = null;
+            batteryControlService.onChargeEvent(BatteryControlService.ChargeEvent.NO_CHARGING);
+            return;
+        }
+
         EVState evState = evControlService.getCurrentState(StateRefresh.CACHED);
 
         //STAP 1

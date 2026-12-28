@@ -289,6 +289,71 @@ class PeblarChargerTest {
     }
 
     @Test
+    void pluggedInWithoutOpenSession_isWaitingForTagUntilScanned() {
+        useWebApi(session(8, START, false, VOLVO_TAG));
+        assertFalse(poll().isWaitingForTag(), "not connected");
+        cpState = "State B";
+        for (int i = 0; i < 10; i++) {
+            assertTrue(poll().isWaitingForTag());
+        }
+        sessions.add(session(9, START + 100, true, TESLA_TAG));
+        ChargerState scanned = poll();
+        assertFalse(scanned.isWaitingForTag());
+        assertEquals(TESLA_TAG, scanned.getVehicleTag());
+    }
+
+    /** As seen on 2026-12-28: the energy of the previous session is only reset when the tag is scanned. */
+    @Test
+    void scanResetsTheSessionEnergy_givesTheTagWithANewTimestamp() {
+        useWebApi(session(11, START, false, TESLA_TAG));
+        poll();
+        cpState = "State B";
+        energySession = 51963;
+        ChargerState pluggedIn = poll();
+        assertTrue(pluggedIn.isWaitingForTag());
+        assertNull(pluggedIn.getSessionNumber());
+
+        sessions.add(session(12, START + 100, true, VOLVO_TAG));
+        energySession = 0;
+        ChargerState scanned = poll();
+        assertFalse(scanned.isWaitingForTag());
+        assertEquals(VOLVO_TAG, scanned.getVehicleTag());
+        assertNotEquals(pluggedIn.getTimestamp(), scanned.getTimestamp());
+    }
+
+    @Test
+    void openSessionWithoutTag_isNotWaitingForTag() {
+        useWebApi(session(9, START, true, null));
+        cpState = "State B";
+        assertFalse(poll().isWaitingForTag());
+    }
+
+    @Test
+    void withoutWebPassword_isNeverWaitingForTag() {
+        cpState = "State B";
+        assertFalse(poll().isWaitingForTag());
+    }
+
+    @Test
+    void failingLookups_stopWaitingForTagAfterThreeTimes() {
+        useWebApi();
+        historyStatus = 500;
+        cpState = "State B";
+        assertTrue(poll().isWaitingForTag());
+        assertTrue(poll().isWaitingForTag());
+        assertFalse(poll().isWaitingForTag());
+    }
+
+    @Test
+    void chargingWithoutSession_stopsWaitingForTag() {
+        useWebApi();
+        cpState = "State C";
+        assertTrue(poll().isWaitingForTag());
+        assertTrue(poll().isWaitingForTag());
+        assertFalse(poll().isWaitingForTag());
+    }
+
+    @Test
     void unplugForgetsTheSession() {
         useWebApi(session(8, START, true, VOLVO_TAG));
         cpState = "State C";

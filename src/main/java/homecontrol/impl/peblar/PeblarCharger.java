@@ -48,6 +48,7 @@ import java.util.logging.Logger;
  * <p>When {@code EVCHARGING_CHARGER_WEBPASSWORD} is set, the session number and RFID tag are also read
  * from the web UI's API ({@link PeblarWebClient}). The timestamp then changes with the session number,
  * so a vehicle change between two polls is always noticed. Without it, or when it fails, the above applies.
+ * The session only begins when the tag is scanned, until then {@link ChargerState#isWaitingForTag()} is set.
  */
 @ApplicationScoped
 @Typed(PeblarCharger.class)
@@ -58,6 +59,8 @@ public class PeblarCharger implements Charger {
     static final int MAX_CHARGING_A = 32;
     /** Number of consecutive failed session lookups before it is notified (once). */
     static final int FAILED_LOOKUPS_BEFORE_NOTIFICATION = 3;
+    /** Charging needs a scanned tag, so its session should be listed within this number of polls. */
+    static final int MAX_CHARGING_POLLS_WITHOUT_SESSION = 2;
 
     @ConfigProperty(name = "EVCHARGING_CHARGER_IP")
     String chargerIp;
@@ -82,6 +85,7 @@ public class PeblarCharger implements Charger {
     /** Session of the connected vehicle, null as long as it is unknown. */
     private PeblarWebClient.Session session;
     private int failedLookups;
+    private int chargingPollsWithoutSession;
 
     private volatile int activePowerW;
     private volatile int currentChargingAmps;
@@ -166,7 +170,9 @@ public class PeblarCharger implements Charger {
             sessionTimestamp = now;
             lastSessionEnergyWh = -1;
             session = null;
+            chargingPollsWithoutSession = 0;
         }
+        boolean waitingForTag = false;
         if (connected) {
             long sessionEnergy = readMeter().getLong("EnergySession", 0L);
             boolean energyDropped = lastSessionEnergyWh >= 0 && sessionEnergy < lastSessionEnergyWh;
@@ -177,10 +183,25 @@ public class PeblarCharger implements Charger {
             if (updateSession(energyDropped)) {
                 sessionTimestamp = now;
             }
+            waitingForTag = isWaitingForTag(mapped);
         }
         return new ChargerState().setState(mapped).setTimestamp(sessionTimestamp)
                 .setSessionNumber(session == null ? null : session.number())
-                .setVehicleTag(session == null ? null : session.tag());
+                .setVehicleTag(session == null ? null : session.tag())
+                .setWaitingForTag(waitingForTag);
+    }
+
+    /** False when no tag can be expected: the sessions cannot be read, or it charges without a session. */
+    private boolean isWaitingForTag(ChargerState.State connectedState) {
+        if (session != null || connectedState != ChargerState.State.InProgress) {
+            chargingPollsWithoutSession = 0;
+        } else {
+            chargingPollsWithoutSession++;
+        }
+        return session == null
+                && !webPassword.orElse("").isEmpty()
+                && failedLookups < FAILED_LOOKUPS_BEFORE_NOTIFICATION
+                && chargingPollsWithoutSession <= MAX_CHARGING_POLLS_WITHOUT_SESSION;
     }
 
     /**

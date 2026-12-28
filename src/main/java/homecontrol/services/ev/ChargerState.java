@@ -14,6 +14,7 @@ public class ChargerState {
     private ZonedDateTime timestamp;
     private Long sessionNumber;
     private String vehicleTag;
+    private boolean waitingForTag;
 
     public State getState() {
         return state;
@@ -53,6 +54,16 @@ public class ChargerState {
         return this;
     }
 
+    /** True when a vehicle is plugged in, but the RFID tag that will identify it has not been scanned yet. */
+    public boolean isWaitingForTag() {
+        return waitingForTag;
+    }
+
+    public ChargerState setWaitingForTag(boolean waitingForTag) {
+        this.waitingForTag = waitingForTag;
+        return this;
+    }
+
     @Override
     public String toString() {
         return "ChargerState{" +
@@ -60,6 +71,7 @@ public class ChargerState {
                 ", timestamp=" + timestamp +
                 ", sessionNumber=" + sessionNumber +
                 ", vehicleTag=" + vehicleTag +
+                ", waitingForTag=" + waitingForTag +
                 '}';
     }
 }

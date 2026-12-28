@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.List;
 
@@ -34,6 +36,7 @@ public class EVControlServiceTest {
     final MetricsLogger metricsLogger = mock(MetricsLogger.class);
     final ConfigService configService = mock(ConfigService.class);
     final Charger charger = mock(Charger.class);
+    final Clock clock = mock(Clock.class);
     final ElectricVehicle tesla = mock(ElectricVehicle.class);
     final ElectricVehicle volvo = mock(ElectricVehicle.class);
 
@@ -47,6 +50,8 @@ public class EVControlServiceTest {
         inject("metricsLogger", metricsLogger);
         inject("configService", configService);
         inject("charger", charger);
+        inject("clock", clock);
+        when(clock.instant()).thenReturn(T1.toInstant());
         when(allVehicles.iterator()).thenAnswer(i -> List.of(tesla, volvo).iterator());
         when(tesla.getName()).thenReturn("Tesla");
         when(volvo.getName()).thenReturn("Volvo");
@@ -386,6 +391,87 @@ public class EVControlServiceTest {
 
             assertSame(tesla, evControlService.getConnectedVehicle());
             assertNull(evControlService.getCurrentState(StateRefresh.CACHED));
+        }
+
+        @Test
+        void waitingForTag_doesNotContactAnyVehicle() throws EVException {
+            evControlService.handleChargerState(state(ChargerState.State.NotConnected, T1));
+            evControlService.handleChargerState(waiting(T2));
+            evControlService.handleChargerState(waiting(T2));
+
+            assertTrue(evControlService.isWaitingForTag());
+            assertNull(evControlService.getConnectedVehicle());
+            verify(tesla, never()).getCurrentState(any());
+            verify(volvo, never()).getCurrentState(any());
+            verifyNoInteractions(notificationService);
+
+            evControlService.handleChargerState(tagged(T2, 9, "6C3DC05F"));
+
+            assertFalse(evControlService.isWaitingForTag());
+            assertSame(volvo, evControlService.getConnectedVehicle());
+            verify(tesla, never()).getCurrentState(any());
+        }
+
+        @Test
+        void tagNotScanned_isRemindedOncePerPlugIn() {
+            plugInAndForgetTag();
+            plugInAndForgetTag();
+            verify(notificationService, times(2)).sendNotification(eq(NotificationType.IMPORTANT), contains("no tag scanned"));
+        }
+
+        @Test
+        void scanWithNewTimestamp_selectsOnlyTheTaggedVehicle() throws EVException {
+            evControlService.handleChargerState(state(ChargerState.State.NotConnected, T1));
+            evControlService.handleChargerState(waiting(T2));
+
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T2.plusMinutes(1))
+                    .setSessionNumber(12L).setVehicleTag("6C3DC05F"));
+
+            assertFalse(evControlService.isWaitingForTag());
+            assertSame(volvo, evControlService.getConnectedVehicle());
+            verify(tesla, never()).getCurrentState(any());
+            verifyNoInteractions(charger);
+        }
+
+        @Test
+        void tagNotScanned_isNotRemindedTooEarly() {
+            evControlService.handleChargerState(waiting(T1));
+            when(clock.instant()).thenReturn(T1.toInstant().plusSeconds(119));
+            evControlService.handleChargerState(waiting(T1));
+            verifyNoInteractions(notificationService);
+        }
+
+        private void plugInAndForgetTag() {
+            Instant start = T1.toInstant();
+            evControlService.handleChargerState(state(ChargerState.State.NotConnected, T1));
+            for (int second : new int[]{0, 60, 119, 120, 180, 240}) {
+                when(clock.instant()).thenReturn(start.plusSeconds(second));
+                evControlService.handleChargerState(waiting(T1));
+            }
+            evControlService.handleChargerState(state(ChargerState.State.NotConnected, T1));
+            assertFalse(evControlService.isWaitingForTag());
+        }
+
+        @Test
+        void noTagExpectedAnymore_fallsBackToDetection() throws EVException {
+            vehicleState(tesla, "Connected");
+            evControlService.handleChargerState(waiting(T1));
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T1));
+            assertSame(tesla, evControlService.getConnectedVehicle());
+            assertFalse(evControlService.isWaitingForTag());
+        }
+
+        @Test
+        void waitingAfterDetection_keepsTheDetectedVehicle() throws EVException {
+            vehicleState(tesla, "Connected");
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T1));
+            evControlService.handleChargerState(waiting(T1));
+            assertSame(tesla, evControlService.getConnectedVehicle());
+            assertFalse(evControlService.isWaitingForTag());
+        }
+
+        private ChargerState waiting(ZonedDateTime timestamp) {
+            return state(ChargerState.State.Waiting, timestamp).setWaitingForTag(true);
         }
 
         private ChargerState tagged(ZonedDateTime timestamp, long sessionNumber, String tag) {

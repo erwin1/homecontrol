@@ -10,6 +10,9 @@ import jakarta.enterprise.inject.Any;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -31,11 +34,20 @@ public class EVControlService {
 
     @Inject
     private Charger charger;
+    @Inject
+    private Clock clock;
 
     private ChargerState storedChargerState;
     private ElectricVehicle connectedVehicle;
     //identified by its tag, but it could not be contacted: control charging as for an unknown vehicle
     private boolean vehicleUnreachable;
+
+    //plugged in, but the tag is not scanned yet: null when not waiting for it
+    private Instant waitingForTagSince;
+    private boolean tagReminderSent;
+
+    /** Normal time between plugging in and scanning the tag. */
+    static final Duration TAG_REMINDER_DELAY = Duration.ofMinutes(2);
 
     private static final int DEFAULT_VOLTAGE = 230;
 
@@ -52,6 +64,41 @@ public class EVControlService {
             return null;
         }
         return connectedVehicle.getCurrentState(refresh);
+    }
+
+    /** True when a vehicle is plugged in that will be identified by its tag, but the tag is not scanned yet. */
+    public boolean isWaitingForTag() {
+        return waitingForTagSince != null;
+    }
+
+    /** Detects the vehicle, unless its tag still has to be scanned: asking the vehicles would wake them all up. */
+    private void identifyVehicle(ChargerState newChargerState) {
+        if (!newChargerState.isWaitingForTag()) {
+            detectConnectedVehicle(newChargerState.getVehicleTag());
+            stopWaitingForTag();
+            return;
+        }
+        connectedVehicle = null;
+        vehicleUnreachable = false;
+        if (waitingForTagSince == null) {
+            LOGGER.info("vehicle plugged in, waiting for its tag");
+            waitingForTagSince = clock.instant();
+        }
+    }
+
+    private void continueWaitingForTag(ChargerState newChargerState) {
+        if (!newChargerState.isWaitingForTag()) {
+            identifyVehicle(newChargerState);
+        } else if (!tagReminderSent && !clock.instant().isBefore(waitingForTagSince.plus(TAG_REMINDER_DELAY))) {
+            tagReminderSent = true;
+            notificationService.sendNotification(NotificationType.IMPORTANT,
+                    "Vehicle plugged in, but no tag scanned: scan the tag at the charger to start charging");
+        }
+    }
+
+    private void stopWaitingForTag() {
+        waitingForTagSince = null;
+        tagReminderSent = false;
     }
 
     private void detectConnectedVehicle(String tag) {
@@ -109,6 +156,10 @@ public class EVControlService {
 
     /** The tag can become known after the vehicle was already detected in another way. */
     private void applyLateTag(ChargerState newChargerState) {
+        if (isWaitingForTag()) {
+            continueWaitingForTag(newChargerState);
+            return;
+        }
         String tag = newChargerState.getVehicleTag();
         if (connectedVehicle == null || tag == null || tag.equals(storedChargerState.getVehicleTag())) {
             return;
@@ -163,7 +214,7 @@ public class EVControlService {
                 LOGGER.info("new charging session: do not continue with the current of the previous one");
                 stopCharging();
             }
-            detectConnectedVehicle(newChargerState.getVehicleTag());
+            identifyVehicle(newChargerState);
             this.storedChargerState = newChargerState;
             return true;
         }
@@ -175,10 +226,11 @@ public class EVControlService {
                 LOGGER.info("disable charging so it does not start automatically on next plug-in");
                 stopCharging();
                 connectedVehicle = null;
+                stopWaitingForTag();
                 notificationService.sendNotification(NotificationType.IMPORTANT, "Vehicle disconnected");
             } else if (storedChargerState.getState().equals(ChargerState.State.NotConnected)) {
                 //previously not connected, so have to detect vehicle
-                detectConnectedVehicle(newChargerState.getVehicleTag());
+                identifyVehicle(newChargerState);
             } else {
                 applyLateTag(newChargerState);
             }
@@ -186,7 +238,7 @@ public class EVControlService {
             return true;
         } else if (storedChargerState == null) {
             if (!newChargerState.getState().equals(ChargerState.State.NotConnected)) {
-                detectConnectedVehicle(newChargerState.getVehicleTag());
+                identifyVehicle(newChargerState);
             }
         } else {
             applyLateTag(newChargerState);
