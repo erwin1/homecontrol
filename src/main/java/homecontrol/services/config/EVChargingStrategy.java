@@ -6,7 +6,13 @@ public class EVChargingStrategy {
         EXP_OPT1,
         EXP_OPT2,
         MAX,
-        MAX_OPT;
+        MAX_OPT,
+        MAX_OPT2;
+
+        /** @return true for the strategies that charge from the grid as fast as the peak allows */
+        public boolean isMax() {
+            return this == MAX || this == MAX_OPT || this == MAX_OPT2;
+        }
     }
 
 
@@ -47,7 +53,7 @@ public class EVChargingStrategy {
         return "EVChargingStrategy{" +
                 "type=" + type +
                 (type.equals(Type.EXP_OPT1) || type.equals(Type.EXP_OPT2) ? ", maxHoldAtMinCharging=" + maxHoldAtMinCharging : "") +
-                (type.equals(Type.EXP_OPT1) || type.equals(Type.EXP_OPT2) ? ", minSolarYieldW=" + minSolarYieldW : "") +
+                (type.equals(Type.EXP_OPT1) || type.equals(Type.EXP_OPT2) || type.equals(Type.MAX_OPT2) ? ", minSolarYieldW=" + minSolarYieldW : "") +
                 (type.equals(Type.EXP_OPT1) || type.equals(Type.EXP_OPT2) ? ", minPowerExportW=" + minPowerExportW : "") +
                 '}';
     }

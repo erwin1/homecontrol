@@ -95,6 +95,7 @@ public class EVChargingConfigsTest {
         assertEquals(50, configs.getMaxChargingLevel());
         assertEquals(70, maxLevel("MAX", "EXP", "EXP", "EXP", "EXP", "EXP"));
         assertEquals(85, maxLevel("MAX", "EXP", "EXP", "MAX", "MAX_OPT", "EXP"));
+        assertEquals(85, maxLevel("MAX", "EXP", "EXP", "MAX", "MAX_OPT2", "EXP"));
         assertEquals(100, maxLevel("EXP", "EXP", "EXP", "EXP", "EXP", "MAX"));
     }
 

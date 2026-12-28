@@ -13,6 +13,8 @@ import io.smallrye.mutiny.Uni;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 
 import java.lang.reflect.Field;
@@ -275,7 +277,7 @@ public class PowerControlServiceUnitTest {
 
         @Test
         void logsTheCalculatorDecision() {
-            ChargingDecision decision = new ChargingDecision("2026-10-26T12:00:00+01:00", "EXP", -1500, 200, 1400, 3000, -300, 65, 2500, 0, 230, 7, 6, 7, "charge from export");
+            ChargingDecision decision = new ChargingDecision("2026-10-26T12:00:00+01:00", "EXP", -1500, 200, 1400, 3000, -300, 65, 2500, 0, 230, 7, 6, 7, "charge from export", null, null);
             when(powerCalculator.getLastDecision()).thenReturn(decision);
 
             service.controlEVCharging();
@@ -350,9 +352,10 @@ public class PowerControlServiceUnitTest {
             verify(batteryControlService, never()).enableTemporaryBoost();
         }
 
-        @Test
-        void maxStrategy_chargesFromGrid() {
-            strategy(EVChargingStrategy.Type.MAX);
+        @ParameterizedTest
+        @EnumSource(value = EVChargingStrategy.Type.class, names = "MAX.*", mode = EnumSource.Mode.MATCH_ALL)
+        void maxStrategies_chargeFromGrid(EVChargingStrategy.Type type) {
+            strategy(type);
 
             service.controlEVCharging();
 
@@ -360,18 +363,10 @@ public class PowerControlServiceUnitTest {
             verify(batteryControlService, never()).enableTemporaryBoost();
         }
 
-        @Test
-        void maxOptStrategy_chargesFromGrid() {
-            strategy(EVChargingStrategy.Type.MAX_OPT);
-
-            service.controlEVCharging();
-
-            verify(batteryControlService).onChargeEvent(ChargeEvent.FROM_GRID);
-        }
-
-        @Test
-        void maxStrategyForcedToStop_boostsHomeBatteryBeforeGridEvent() {
-            strategy(EVChargingStrategy.Type.MAX);
+        @ParameterizedTest
+        @EnumSource(value = EVChargingStrategy.Type.class, names = "MAX.*", mode = EnumSource.Mode.MATCH_ALL)
+        void maxStrategiesForcedToStop_boostHomeBatteryBeforeGridEvent(EVChargingStrategy.Type type) {
+            strategy(type);
             calculatedAmps(0);
 
             service.controlEVCharging();

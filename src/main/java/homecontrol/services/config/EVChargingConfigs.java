@@ -21,14 +21,13 @@ public class EVChargingConfigs {
     }
 
     /**
-     * Battery level (%) up to which MAX or MAX_OPT is used, in peak or off-peak time.
-     * 0 when neither is used.
+     * Battery level (%) up to which MAX, MAX_OPT or MAX_OPT2 is used, in peak or off-peak time.
+     * 0 when none is used.
      */
     public int getMaxChargingLevel() {
         for (int level = 100; level > 0; level--) {
             for (TimeType timeType : TimeType.values()) {
-                EVChargingStrategy.Type type = getEVChargingStrategy(level - 1, timeType).getType();
-                if (type == EVChargingStrategy.Type.MAX || type == EVChargingStrategy.Type.MAX_OPT) {
+                if (getEVChargingStrategy(level - 1, timeType).getType().isMax()) {
                     return level;
                 }
             }

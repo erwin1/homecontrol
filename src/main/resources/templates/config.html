@@ -85,16 +85,19 @@ PEAK    <select name="p1"><option{#if p1.toString() == "EXP"} selected="selected
         <option value="EXP_OPT2"{#if p1.toString() == "EXP_OPT2"} selected="selected"{/if}>EXP_OPT2</option>
         <option{#if p1.toString() == "MAX"} selected="selected"{/if}>MAX</option>
         <option value="MAX_OPT"{#if p1.toString() == "MAX_OPT"} selected="selected"{/if}>OPT</option>
+        <option value="MAX_OPT2"{#if p1.toString() == "MAX_OPT2"} selected="selected"{/if}>OPT2</option>
 </select>     <select name="p2"><option{#if p2.toString() == "EXP"} selected="selected"{/if}>EXP</option>
         <option value="EXP_OPT1"{#if p2.toString() == "EXP_OPT1"} selected="selected"{/if}>EXP_OPT1</option>
         <option value="EXP_OPT2"{#if p2.toString() == "EXP_OPT2"} selected="selected"{/if}>EXP_OPT2</option>
         <option{#if p2.toString() == "MAX"} selected="selected"{/if}>MAX</option>
         <option value="MAX_OPT"{#if p2.toString() == "MAX_OPT"} selected="selected"{/if}>OPT</option>
+        <option value="MAX_OPT2"{#if p2.toString() == "MAX_OPT2"} selected="selected"{/if}>OPT2</option>
 </select>       <select name="p3"><option{#if p3.toString() == "EXP"} selected="selected"{/if}>EXP</option>
         <option value="EXP_OPT1" {#if p3.toString() == "EXP_OPT1"} selected="selected"{/if}>EXP_OPT1</option>
         <option value="EXP_OPT2"{#if p3.toString() == "EXP_OPT2"} selected="selected"{/if}>EXP_OPT2</option>
         <option{#if p3.toString() == "MAX"} selected="selected"{/if}>MAX</option>
         <option value="MAX_OPT"{#if p3.toString() == "MAX_OPT"} selected="selected"{/if}>OPT</option>
+        <option value="MAX_OPT2"{#if p3.toString() == "MAX_OPT2"} selected="selected"{/if}>OPT2</option>
 </select>
 HOURS
 
@@ -103,16 +106,19 @@ HOURS
         <option value="EXP_OPT2"{#if o1.toString() == "EXP_OPT2"} selected="selected"{/if}>EXP_OPT2</option>
         <option{#if o1.toString() == "MAX"} selected="selected"{/if}>MAX</option>
         <option value="MAX_OPT"{#if o1.toString() == "MAX_OPT"} selected="selected"{/if}>OPT</option>
+        <option value="MAX_OPT2"{#if o1.toString() == "MAX_OPT2"} selected="selected"{/if}>OPT2</option>
 </select>     <select name="o2"><option{#if o2.toString() == "EXP"} selected="selected"{/if}>EXP</option>
         <option value="EXP_OPT1"{#if o2.toString() == "EXP_OPT1"} selected="selected"{/if}>EXP_OPT1</option>
         <option value="EXP_OPT2"{#if o2.toString() == "EXP_OPT2"} selected="selected"{/if}>EXP_OPT2</option>
         <option{#if o2.toString() == "MAX"} selected="selected"{/if}>MAX</option>
         <option value="MAX_OPT"{#if o2.toString() == "MAX_OPT"} selected="selected"{/if}>OPT</option>
+        <option value="MAX_OPT2"{#if o2.toString() == "MAX_OPT2"} selected="selected"{/if}>OPT2</option>
 </select>       <select name="o3"><option{#if o3.toString() == "EXP"} selected="selected"{/if}>EXP</option>
         <option value="EXP_OPT1"{#if o3.toString() == "EXP_OPT1"} selected="selected"{/if}>EXP_OPT1</option>
         <option value="EXP_OPT2"{#if o3.toString() == "EXP_OPT2"} selected="selected"{/if}>EXP_OPT2</option>
         <option{#if o3.toString() == "MAX"} selected="selected"{/if}>MAX</option>
         <option value="MAX_OPT"{#if o3.toString() == "MAX_OPT"} selected="selected"{/if}>OPT</option>
+        <option value="MAX_OPT2"{#if o3.toString() == "MAX_OPT2"} selected="selected"{/if}>OPT2</option>
 </select>
 HOURS
                 </div>
@@ -171,6 +177,21 @@ HOURS
                 <div class="form-group">
                     <label for="maxHoldAtMinChargingExp2">Maximum ticks to hold at minimum charging:</label>
                     <input type="number" step="1" name="maxHoldAtMinChargingExp2" id="maxHoldAtMinChargingExp2" value="{maxHoldAtMinChargingExp2}">
+                </div>
+
+                <h3>OPT2</h3>
+                <div class="form-group">
+                    <label for="minimumPVYieldMaxOpt2">Raise immediately from PV Yield:</label>
+                    <select name="minimumPVYieldMaxOpt2" id="minimumPVYieldMaxOpt2">
+                        <option value="0"{#if minimumPVYieldMaxOpt2 == 0} selected="selected"{/if}>any solar</option>
+                        <option value="100"{#if minimumPVYieldMaxOpt2 == 100} selected="selected"{/if}>100 W</option>
+                        <option value="250"{#if minimumPVYieldMaxOpt2 == 250} selected="selected"{/if}>250 W</option>
+                        <option value="500"{#if minimumPVYieldMaxOpt2 == 500} selected="selected"{/if}>500 W</option>
+                        <option value="750"{#if minimumPVYieldMaxOpt2 == 750} selected="selected"{/if}>750 W</option>
+                        <option value="1000"{#if minimumPVYieldMaxOpt2 == 1000} selected="selected"{/if}>1000 W</option>
+                        <option value="1500"{#if minimumPVYieldMaxOpt2 == 1500} selected="selected"{/if}>1500 W</option>
+                        <option value="2000"{#if minimumPVYieldMaxOpt2 == 2000} selected="selected"{/if}>2000 W</option>
+                    </select>
                 </div>
             </div>
 

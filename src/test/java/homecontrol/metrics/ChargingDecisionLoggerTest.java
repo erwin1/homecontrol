@@ -26,7 +26,7 @@ class ChargingDecisionLoggerTest {
     }
 
     private ChargingDecision decision(String time, int newA, String reason) {
-        return new ChargingDecision(time, "MAX_OPT", 6682, 682, 6088, 0, 0, 3, 7124, 1038, 234, 29, 26, newA, reason);
+        return new ChargingDecision(time, "MAX_OPT", 6682, 682, 6088, 0, 0, 3, 7124, 1038, 234, 29, 26, newA, reason, 594, 6272);
     }
 
     @Test
@@ -50,6 +50,24 @@ class ChargingDecisionLoggerTest {
     void commasInReasonDoNotBreakTheCsv() throws Exception {
         logger.log(decision("2026-12-23T00:16:27+01:00", 0, "a, b"));
         assertEquals("a; b", logger.read(LocalDate.of(2026, 12, 23)).get(0).reason());
+    }
+
+    @Test
+    void readsLinesOfOlderVersionsWithoutTheLastFields() throws Exception {
+        Files.writeString(dir.resolve("decisions_2026-12.csv"),
+                "2026-12-23T00:17:27+01:00,MAX_OPT,6682,682,6088,0,0,3,7124,1038,234,29,26,29,hold (no solar)\n");
+
+        ChargingDecision d = logger.read(LocalDate.of(2026, 12, 23)).get(0);
+        assertEquals("hold (no solar)", d.reason());
+        assertNull(d.expectedHouseLoadW());
+        assertNull(d.projectedAverageW());
+    }
+
+    @Test
+    void emptyLastFieldsAreReadAsNull() throws Exception {
+        ChargingDecision exp = new ChargingDecision("2026-12-23T00:17:27+01:00", "EXP", 0, 0, 0, 0, 0, 3, 7124, 0, 234, 0, 0, 0, "charge from export", null, null);
+        logger.log(exp);
+        assertEquals(exp, logger.read(LocalDate.of(2026, 12, 23)).get(0));
     }
 
     @Test

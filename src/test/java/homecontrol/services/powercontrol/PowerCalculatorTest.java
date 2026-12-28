@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.ZonedDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class PowerCalculatorTest {
@@ -20,6 +21,7 @@ public class PowerCalculatorTest {
     EVChargingStrategy exp = new EVChargingStrategy(EVChargingStrategy.Type.EXP);
     EVChargingStrategy max = new EVChargingStrategy(EVChargingStrategy.Type.MAX);
     EVChargingStrategy maxOpt = new EVChargingStrategy(EVChargingStrategy.Type.MAX_OPT);
+    EVChargingStrategy maxOpt2 = new EVChargingStrategy(EVChargingStrategy.Type.MAX_OPT2, 500, 0, 0);
     EVChargingStrategy expOpt1 = new EVChargingStrategy(EVChargingStrategy.Type.EXP_OPT1, 100, 500, 2);
     EVChargingStrategy expOpt2 = new EVChargingStrategy(EVChargingStrategy.Type.EXP_OPT2, 100, 1000, 2);
 
@@ -29,6 +31,7 @@ public class PowerCalculatorTest {
     @BeforeEach
     public void beforeEach() {
         optimalExportChargingService.reset();
+        powerCalculator.peakOptimizedChargingService = new PeakOptimizedChargingService();
     }
 
     @Test
@@ -394,7 +397,7 @@ public class PowerCalculatorTest {
     public void testMaxOptDecisionReasons() {
         assertEquals("first minute: hold", reasonFor("00:30:27", 2577, 85, 236, 7124, 0, 2219, 10));
         assertEquals("choose level (budget - 1A)", reasonFor("00:16:27", 2942, 297, 235, 7124, 0, 2514, 11));
-        assertEquals("hold (no solar)", reasonFor("00:17:27", 6682, 682, 234, 7124, 0, 6088, 29));
+        assertEquals("hold: no raise without solar", reasonFor("00:17:27", 6682, 682, 234, 7124, 0, 6088, 29));
         assertEquals("reduce for peak", reasonFor("00:17:27", 6682, 682, 234, 4000, 0, 6088, 29));
         assertEquals("follow peak budget", reasonFor("00:17:27", 6682, 682, 234, 7124, 500, 6088, 29));
     }
@@ -449,6 +452,45 @@ public class PowerCalculatorTest {
         reasonFor("00:07:30", 0, 0, 230, 300, 0, 0, 0);
         assertEquals(0, powerCalculator.getLastDecision().newA());
         assertTrue(powerCalculator.getLastDecision().reason().endsWith("below minimum: stop"));
+    }
+
+    // MAX_OPT2: only how it is connected, the logic itself is covered by PeakOptimizedChargingServiceTest
+
+    @Test
+    public void testMaxOpt2UsesExtraSolarImmediately() {
+        assertEquals(15, powerCalculator.calculateOptimalChargingA(
+                maxOpt2, activePower("00:03:00", 1600, 350), 0, 100, defaultMonthlyPeak, 1000, 2420,  minimumChargingA, optimalExportChargingService
+        ));
+    }
+
+    @Test
+    public void testMaxOpt2RecordsPrediction() {
+        ActivePower ap = new ActivePower(ZonedDateTime.parse("2023-10-23T00:17:27+02:00"), 6682, 682, new BigDecimal(234));
+        assertEquals(29, powerCalculator.calculateOptimalChargingA(maxOpt2, ap, -100, 3, 7124, 0, 6088, 29, minimumChargingA, optimalExportChargingService));
+
+        ChargingDecision d = powerCalculator.getLastDecision();
+        assertEquals("MAX_OPT2", d.strategy());
+        assertEquals("hold 29A", d.reason());
+        //100W delivered by the home battery counts as import
+        assertEquals(694, d.expectedHouseLoadW());
+        assertEquals(6356, d.projectedAverageW());
+    }
+
+    @Test
+    public void testMaxOpt2StopsBelowMinimum() {
+        assertEquals(0, powerCalculator.calculateOptimalChargingA(
+                maxOpt2, activePower("00:07:30", 0, 0), 0, 100, 300, 0, 0,  minimumChargingA, optimalExportChargingService
+        ));
+        assertTrue(powerCalculator.getLastDecision().reason().endsWith("below minimum: stop"));
+    }
+
+    @Test
+    public void testOtherStrategyClearsMaxOpt2Prediction() {
+        powerCalculator.calculateOptimalChargingA(maxOpt2, activePower("00:03:00", 5000, 1000), 0, 100, 7124, 0, 0, minimumChargingA, optimalExportChargingService);
+        powerCalculator.calculateOptimalChargingA(maxOpt, activePower("00:04:00", 5000, 1000), 0, 100, 7124, 0, 0, minimumChargingA, optimalExportChargingService);
+        assertNull(powerCalculator.getLastDecision().expectedHouseLoadW());
+        powerCalculator.calculateOptimalChargingA(maxOpt2, activePower("00:05:00", 400, 1000), 0, 100, 7124, 0, 0, minimumChargingA, optimalExportChargingService);
+        assertEquals(400, powerCalculator.getLastDecision().expectedHouseLoadW());
     }
 
     private ActivePower activePower(String time, int power, int avg) {

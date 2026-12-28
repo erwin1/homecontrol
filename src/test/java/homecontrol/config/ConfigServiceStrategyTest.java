@@ -31,6 +31,7 @@ public class ConfigServiceStrategyTest {
             for (Type others : Type.values()) {
                 assertThresholds(slot, Type.EXP_OPT1, others, 101, 1001, 3);
                 assertThresholds(slot, Type.EXP_OPT2, others, 202, 2002, 4);
+                assertThresholds(slot, Type.MAX_OPT2, others, 303, 0, 0);
             }
         }
     }
@@ -45,6 +46,7 @@ public class ConfigServiceStrategyTest {
         config.setMinimumPVYieldExp2(202);
         config.setMinimumExportExp2(2002);
         config.setMaxHoldAtMinChargingExp2(4);
+        config.setMinimumPVYieldMaxOpt2(303);
         SLOTS.forEach(s -> s.setter().accept(config, others));
         slot.setter().accept(config, type);
 

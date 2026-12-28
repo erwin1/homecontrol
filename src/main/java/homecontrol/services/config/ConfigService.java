@@ -60,6 +60,10 @@ public class ConfigService {
     @ConfigProperty(name = "maxHoldAtMinChargingExp2", defaultValue = "2")
     int maxHoldAtMinChargingExp2;
 
+    /** Solar yield from which MAX_OPT2 uses extra room right away. */
+    @ConfigProperty(name = "minimumPVYieldMaxOpt2", defaultValue = "500")
+    int minimumPVYieldMaxOpt2;
+
     @ConfigProperty(name = "p1")
     EVChargingStrategy.Type p1;
     @ConfigProperty(name = "p2")
@@ -217,6 +221,14 @@ public class ConfigService {
         this.maxHoldAtMinChargingExp2 = maxHoldAtMinChargingExp2;
     }
 
+    public int getMinimumPVYieldMaxOpt2() {
+        return minimumPVYieldMaxOpt2;
+    }
+
+    public void setMinimumPVYieldMaxOpt2(int minimumPVYieldMaxOpt2) {
+        this.minimumPVYieldMaxOpt2 = minimumPVYieldMaxOpt2;
+    }
+
     public EVChargingStrategy.Type getP1() {
         return p1;
     }
@@ -308,6 +320,7 @@ public class ConfigService {
         return switch (type) {
             case EXP_OPT1 -> new EVChargingStrategy(type, getMinimumPVYieldExp1(), getMinimumExportExp1(), getMaxHoldAtMinChargingExp1());
             case EXP_OPT2 -> new EVChargingStrategy(type, getMinimumPVYieldExp2(), getMinimumExportExp2(), getMaxHoldAtMinChargingExp2());
+            case MAX_OPT2 -> new EVChargingStrategy(type, getMinimumPVYieldMaxOpt2(), 0, 0);
             case EXP, MAX, MAX_OPT -> new EVChargingStrategy(type);
         };
     }
@@ -339,6 +352,7 @@ public class ConfigService {
             properties.setProperty("minimumPVYieldExp2", String.valueOf(getMinimumPVYieldExp2()));
             properties.setProperty("minimumExportExp2", String.valueOf(getMinimumExportExp2()));
             properties.setProperty("maxHoldAtMinChargingExp2", String.valueOf(getMaxHoldAtMinChargingExp2()));
+            properties.setProperty("minimumPVYieldMaxOpt2", String.valueOf(getMinimumPVYieldMaxOpt2()));
             properties.setProperty("p1", String.valueOf(getP1()));
             properties.setProperty("p2", String.valueOf(getP2()));
             properties.setProperty("p3", String.valueOf(getP3()));

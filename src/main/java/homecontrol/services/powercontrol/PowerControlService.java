@@ -165,7 +165,7 @@ public class PowerControlService {
             chargingDecisionLogger.log(decision);
         }
 
-        if (evChargingStrategy.getType().equals(EVChargingStrategy.Type.MAX) || evChargingStrategy.getType().equals(EVChargingStrategy.Type.MAX_OPT)) {
+        if (evChargingStrategy.getType().isMax()) {
             if (chargeAmps == 0) {
                 //max charging configured, but has to stop. allow home battery discharging
                 batteryControlService.enableTemporaryBoost();

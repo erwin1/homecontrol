@@ -68,6 +68,7 @@ public class ConfigResource {
                 .data("minimumPVYieldExp2", configService.getMinimumPVYieldExp2())
                 .data("minimumExportExp2", configService.getMinimumExportExp2())
                 .data("maxHoldAtMinChargingExp2", configService.getMaxHoldAtMinChargingExp2())
+                .data("minimumPVYieldMaxOpt2", configService.getMinimumPVYieldMaxOpt2())
                 .data("tariffEntries", configService.getTariffEntries())
                 .data("allNotificationTypes", NotificationType.values())
                 .data("enabledNotificationTypes", configService.getEnabledNotificationTypes())
@@ -86,6 +87,7 @@ public class ConfigResource {
                                @FormParam("minimumPVYieldExp2") int minimumPVYieldExp2,
                                @FormParam("minimumExportExp2") int minimumExportExp2,
                                @FormParam("maxHoldAtMinChargingExp2") int maxHoldAtMinChargingExp2,
+                               @FormParam("minimumPVYieldMaxOpt2") @DefaultValue("500") int minimumPVYieldMaxOpt2,
                                @FormParam("p1") EVChargingStrategy.Type p1,
                                @FormParam("p2") EVChargingStrategy.Type p2,
                                @FormParam("p3") EVChargingStrategy.Type p3,
@@ -110,6 +112,7 @@ public class ConfigResource {
         configService.setMinimumExportExp2(minimumExportExp2);
         configService.setMaxHoldAtMinChargingExp1(maxHoldAtMinChargingExp1);
         configService.setMaxHoldAtMinChargingExp2(maxHoldAtMinChargingExp2);
+        configService.setMinimumPVYieldMaxOpt2(minimumPVYieldMaxOpt2);
         configService.setP1(p1);
         configService.setP2(p2);
         configService.setP3(p3);

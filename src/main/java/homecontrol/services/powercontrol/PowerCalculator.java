@@ -3,6 +3,7 @@ package homecontrol.services.powercontrol;
 import homecontrol.services.config.EVChargingStrategy;
 import homecontrol.services.powermeter.ActivePower;
 import jakarta.enterprise.context.RequestScoped;
+import jakarta.inject.Inject;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -14,6 +15,9 @@ import java.util.logging.Logger;
 @RequestScoped
 public class PowerCalculator {
     public static final Logger LOGGER = Logger.getLogger(PowerCalculator.class.getName());
+
+    @Inject
+    PeakOptimizedChargingService peakOptimizedChargingService;
 
     private ChargingDecision lastDecision;
 
@@ -29,10 +33,10 @@ public class PowerCalculator {
     }
 
     /**
-     * @param requestedChargingA the current last sent to the charger, or 0 if unknown. MAX_OPT holds this level
-     *                           instead of the current derived from the measured charging power: a car typically
-     *                           draws slightly less than the requested current limit, so deriving the level from
-     *                           the measurement would ratchet the current down every cycle.
+     * @param requestedChargingA the current last sent to the charger, or 0 if unknown. MAX_OPT and MAX_OPT2 continue from
+     *                           this level instead of the current derived from the measured charging power: a car
+     *                           typically draws slightly less than the requested current limit, so deriving the
+     *                           level from the measurement would ratchet the current down every cycle.
      */
     public int calculateOptimalChargingA(EVChargingStrategy chargingStrategy, ActivePower activePower, int homeBatteryPowerW, int homeBatterySoCPct, int currentMonth15minPeak, int solarYieldW, int chargingW, int requestedChargingA, int minimumChargingA, OptimalExportChargingService optimalExportChargingService) {
         ZonedDateTime startOfPeriod = activePower.getTimestamp().minusMinutes(activePower.getTimestamp().getMinute() % 15).withSecond(0).withNano(0);
@@ -71,9 +75,14 @@ public class PowerCalculator {
         if (!(chargingStrategy.getType().equals(EVChargingStrategy.Type.EXP_OPT1) || chargingStrategy.getType().equals(EVChargingStrategy.Type.EXP_OPT2))) {
             optimalExportChargingService.reset();
         }
+        if (!chargingStrategy.getType().equals(EVChargingStrategy.Type.MAX_OPT2)) {
+            peakOptimizedChargingService.reset();
+        }
 
         String reason;
         int chargeAtAmps;
+        Integer expectedHouseLoadW = null;
+        Integer projectedAverageW = null;
         switch (chargingStrategy.getType()) {
             case EXP -> {
                 chargeAtAmps = Math.round(exportWhenChargingIsExcluded / voltage);
@@ -87,7 +96,7 @@ public class PowerCalculator {
                 chargeAtAmps = (int)((chargingW + powerDifferenceW)/voltage);
                 reason = "follow peak budget";
             }
-            default -> { // MAX_OPT
+            case MAX_OPT -> {
                 int newChargingAmps = (int)((chargingW + powerDifferenceW)/voltage);
 
                 if (passedTimeInSec < 60 && chargingW > 0) {
@@ -99,7 +108,7 @@ public class PowerCalculator {
                 } else if (solarYieldW == 0 && chargingW > 0) {
                     if (newChargingAmps > heldChargeAmps) {
                         chargeAtAmps = heldChargeAmps;
-                        reason = "hold (no solar)";
+                        reason = "hold: no raise without solar";
                     } else if (newChargingAmps < heldChargeAmps) {
                         chargeAtAmps = newChargingAmps;
                         reason = "reduce for peak";
@@ -112,12 +121,22 @@ public class PowerCalculator {
                     reason = "follow peak budget";
                 }
             }
+            default -> { // MAX_OPT2
+                PeakOptimizedChargingService.Result result = peakOptimizedChargingService.tick(new PeakOptimizedChargingService.Input(
+                        nowEpoch, passedTimeInSec, currentPowerFromGridW - currentPowerToGridW, activePower.getActivePowerAverage(),
+                        chargingW, solarYieldW, currentMonth15minPeak, voltage, requestedChargingA,
+                        chargingStrategy.getMinSolarYieldW()));
+                chargeAtAmps = result.amps();
+                reason = result.reason();
+                expectedHouseLoadW = result.expectedHouseLoadW();
+                projectedAverageW = result.projectedAverageW();
+            }
         }
         int calculatedAmps = chargeAtAmps;
         chargeAtAmps = Math.max(chargeAtAmps, 0);
         if (chargeAtAmps < minimumChargingA) {
             chargeAtAmps = 0;
-            if (calculatedAmps > 0) {
+            if (calculatedAmps > 0 || chargingStrategy.getType().equals(EVChargingStrategy.Type.MAX_OPT2)) {
                 reason += "; below minimum: stop";
             }
         }
@@ -141,7 +160,9 @@ public class PowerCalculator {
                 requestedChargingA,
                 currentChargeAmps,
                 chargeAtAmps,
-                reason);
+                reason,
+                expectedHouseLoadW,
+                projectedAverageW);
 
         LOGGER.log(Level.INFO, "\n-=-=-= Current values =-=-=-=-\n" +
                         "\tActive power from grid: {0}W\n" +

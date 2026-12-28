@@ -18,6 +18,8 @@ package homecontrol.services.powercontrol;
  * @param measuredA         charging current derived from the measured charging power
  * @param newA              current decided in this cycle (0 = stop)
  * @param reason            why this current was chosen
+ * @param expectedHouseLoadW predicted power of everything except the EV, null if the strategy does not use it
+ * @param projectedAverageW quarter-hour average to expect at the current power, null if the strategy does not use it
  */
 public record ChargingDecision(
         String time,
@@ -34,9 +36,11 @@ public record ChargingDecision(
         int requestedA,
         int measuredA,
         int newA,
-        String reason) {
+        String reason,
+        Integer expectedHouseLoadW,
+        Integer projectedAverageW) {
 
-    public static final String CSV_HEADER = "time,strategy,gridW,periodAverageW,chargingW,solarW,homeBatteryW,homeBatterySoCPct,targetPeakW,powerDifferenceW,voltage,requestedA,measuredA,newA,reason";
+    public static final String CSV_HEADER = "time,strategy,gridW,periodAverageW,chargingW,solarW,homeBatteryW,homeBatterySoCPct,targetPeakW,powerDifferenceW,voltage,requestedA,measuredA,newA,reason,expectedHouseLoadW,projectedAverageW";
 
     public String toCsv() {
         return String.join(",",
@@ -45,13 +49,16 @@ public record ChargingDecision(
                 String.valueOf(solarW), String.valueOf(homeBatteryW), String.valueOf(homeBatterySoCPct),
                 String.valueOf(targetPeakW), String.valueOf(powerDifferenceW), String.valueOf(voltage),
                 String.valueOf(requestedA), String.valueOf(measuredA), String.valueOf(newA),
-                reason == null ? "" : reason.replace(',', ';').replace('\n', ' '));
+                reason == null ? "" : reason.replace(',', ';').replace('\n', ' '),
+                expectedHouseLoadW == null ? "" : expectedHouseLoadW.toString(),
+                projectedAverageW == null ? "" : projectedAverageW.toString());
     }
 
     public static ChargingDecision fromCsv(String line) {
-        String[] f = line.split(",", 15);
-        if (f.length != 15) {
-            throw new IllegalArgumentException("expected 15 fields: " + line);
+        String[] f = line.split(",", -1);
+        //lines written by older versions do not have the last 2 fields
+        if (f.length != 15 && f.length != 17) {
+            throw new IllegalArgumentException("expected 15 or 17 fields: " + line);
         }
         return new ChargingDecision(
                 f[0], f[1],
@@ -59,6 +66,12 @@ public record ChargingDecision(
                 Integer.parseInt(f[5]), Integer.parseInt(f[6]), Integer.parseInt(f[7]),
                 Integer.parseInt(f[8]), Integer.parseInt(f[9]), Integer.parseInt(f[10]),
                 Integer.parseInt(f[11]), Integer.parseInt(f[12]), Integer.parseInt(f[13]),
-                f[14]);
+                f[14],
+                f.length > 15 ? parseOptional(f[15]) : null,
+                f.length > 16 ? parseOptional(f[16]) : null);
+    }
+
+    private static Integer parseOptional(String value) {
+        return value.isEmpty() ? null : Integer.valueOf(value);
     }
 }

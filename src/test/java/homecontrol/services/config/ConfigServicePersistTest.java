@@ -30,6 +30,7 @@ public class ConfigServicePersistTest {
         config.configFile = dir.resolve("application.properties");
         config.setCurrentMode(Mode.ON);
         config.setBatteryLevelX(60);
+        config.setMinimumPVYieldMaxOpt2(750);
         config.setP1(EVChargingStrategy.Type.MAX_OPT);
         config.setEnabledNotificationTypes(EnumSet.of(NotificationType.ERROR));
         config.setTariff(LocalDate.parse("2026-04-01"), new BigDecimal("31.91"));
@@ -47,6 +48,7 @@ public class ConfigServicePersistTest {
         }
         assertEquals("ON", saved.getProperty("mode"));
         assertEquals("60", saved.getProperty("batteryLevelX"));
+        assertEquals("750", saved.getProperty("minimumPVYieldMaxOpt2"));
         assertEquals("MAX_OPT", saved.getProperty("p1"));
         assertEquals("ERROR", saved.getProperty("enabledNotificationTypes"));
         assertEquals("tëst", saved.getProperty("chargerName"));

@@ -107,6 +107,8 @@ function render(message) {
             {label: 'Solar (W)', data: rows.map(d => d.solarW), borderColor: color('--color-pv', '#43de66'), backgroundColor: 'rgba(67,222,102,0.15)', fill: 'origin', yAxisID: 'y'},
             {label: 'PV surplus for EV (W)', data: rows.map(pvSurplusW), borderColor: '#15803d', borderDash: [4, 3], yAxisID: 'y'},
             {label: 'Quarter-hour average (W)', data: rows.map(d => d.periodAverageW), borderColor: color('--color-gridinnoev', '#ff9b4a'), yAxisID: 'y'},
+            {label: 'Projected quarter average (W)', data: rows.map(d => d.projectedAverageW), borderColor: '#a855f7', borderDash: [4, 3], yAxisID: 'y'},
+            {label: 'Expected house load (W)', data: rows.map(d => d.expectedHouseLoadW), borderColor: '#b45309', borderDash: [4, 3], yAxisID: 'y'},
             {label: 'Target peak (W)', data: rows.map(d => d.targetPeakW), borderColor: '#64748b', borderDash: [6, 4], yAxisID: 'y'},
             {label: 'Requested (A)', data: rows.map(d => d.newA), borderColor: '#1e293b', stepped: true, yAxisID: 'amps'},
             {label: 'Measured (A)', data: rows.map(d => d.measuredA), borderColor: '#94a3b8', borderDash: [2, 2], yAxisID: 'amps'},
