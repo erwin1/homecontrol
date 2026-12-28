@@ -90,4 +90,28 @@ public class EVChargingConfigsTest {
         assertEquals(EVChargingStrategy.Type.EXP, configs.getEVChargingStrategy(100, TimeType.PEAK).getType());
     }
 
+    @Test
+    public void maxChargingLevel_isTheEndOfTheHighestMaxBand() {
+        assertEquals(50, configs.getMaxChargingLevel());
+        assertEquals(70, maxLevel("MAX", "EXP", "EXP", "EXP", "EXP", "EXP"));
+        assertEquals(85, maxLevel("MAX", "EXP", "EXP", "MAX", "MAX_OPT", "EXP"));
+        assertEquals(100, maxLevel("EXP", "EXP", "EXP", "EXP", "EXP", "MAX"));
+    }
+
+    @Test
+    public void maxChargingLevel_isZeroWithoutMaxStrategy() {
+        assertEquals(0, maxLevel("EXP", "EXP_OPT1", "EXP_OPT2", "EXP", "EXP_OPT1", "EXP_OPT2"));
+    }
+
+    /** Order: p1, p2, p3, o1, o2, o3 with bands ending at 70, 85 and 100%. */
+    private static int maxLevel(String... types) {
+        EVChargingConfigs c = new EVChargingConfigs();
+        int[] levels = {70, 85, 100};
+        for (int i = 0; i < types.length; i++) {
+            c.addConfig(levels[i % 3], i < 3 ? TimeType.PEAK : TimeType.OFF,
+                    new EVChargingStrategy(EVChargingStrategy.Type.valueOf(types[i])));
+        }
+        return c.getMaxChargingLevel();
+    }
+
 }

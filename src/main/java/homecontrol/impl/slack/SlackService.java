@@ -12,9 +12,11 @@ import org.eclipse.microprofile.faulttolerance.Asynchronous;
 import org.eclipse.microprofile.faulttolerance.Retry;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.logging.Logger;
 
@@ -58,7 +60,7 @@ public class SlackService implements NotificationService {
                         .uri(URI.create(slackUrl))
                         .timeout(Duration.ofSeconds(10))
                         .header("Content-Type", "application/x-www-form-urlencoded")
-                        .POST(HttpRequest.BodyPublishers.ofString("payload="+payload))
+                        .POST(HttpRequest.BodyPublishers.ofString(formBody(payload)))
                         .build();
                 HttpClient client = HttpClient.newHttpClient();
                 HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
@@ -72,6 +74,10 @@ public class SlackService implements NotificationService {
             }
         }
         return Uni.createFrom().voidItem();
+    }
+
+    static String formBody(JsonObject payload) {
+        return "payload=" + URLEncoder.encode(payload.encode(), StandardCharsets.UTF_8);
     }
 
 

@@ -61,6 +61,7 @@ public class EVControlService {
             return;
         }
         ElectricVehicle selected = null;
+        EVState selectedState = null;
         for(ElectricVehicle ev : allVehicles) {
             if (ev.isConfigured()) {
                 try {
@@ -70,6 +71,7 @@ public class EVControlService {
                             notificationService.sendNotification(NotificationType.ERROR, "Detect Vehicle Conflict: More than 1 vehicle connected. Selected "+selected.getName());
                         } else {
                             selected = ev;
+                            selectedState = evState;
                         }
                     }
                 } catch (EVException e) {
@@ -78,7 +80,7 @@ public class EVControlService {
             }
         }
 
-        connectVehicle(selected != null ? selected : new OtherElectricVehicle(), false);
+        connectVehicle(selected != null ? selected : new OtherElectricVehicle(), selectedState);
     }
 
     private Optional<ElectricVehicle> findVehicleByTag(String tag) {
@@ -95,15 +97,14 @@ public class EVControlService {
     }
 
     private void connectTaggedVehicle(ElectricVehicle vehicle) {
-        boolean unreachable = false;
+        EVState state = null;
         try {
             //the cached state can be from before the last drive
-            unreachable = vehicle.getCurrentState(StateRefresh.REFRESH_ALWAYS) == null;
+            state = vehicle.getCurrentState(StateRefresh.REFRESH_ALWAYS);
         } catch (EVException e) {
-            unreachable = true;
             notificationService.sendNotification(NotificationType.ERROR, "Detect Vehicle: error contacting "+vehicle.getName()+" "+e);
         }
-        connectVehicle(vehicle, unreachable);
+        connectVehicle(vehicle, state);
     }
 
     /** The tag can become known after the vehicle was already detected in another way. */
@@ -123,14 +124,35 @@ public class EVControlService {
                 && !previous.getSessionNumber().equals(current.getSessionNumber());
     }
 
-    private void connectVehicle(ElectricVehicle vehicle, boolean unreachable) {
+    /** @param state null when unknown */
+    private void connectVehicle(ElectricVehicle vehicle, EVState state) {
         LOGGER.info("detected vehicle: "+vehicle.getName());
         connectedVehicle = vehicle;
-        vehicleUnreachable = unreachable;
+        vehicleUnreachable = state == null;
         metricsLogger.logEVCharging("VEHICLE_DETECTED_"+connectedVehicle.getName().toUpperCase(), 0);
         metricsLogger.logChargerDataPoint(connectedVehicle.getName());
-        notificationService.sendNotification(NotificationType.IMPORTANT, "Vehicle connected : "+connectedVehicle.getName());
+        notificationService.sendNotification(NotificationType.IMPORTANT, "Vehicle connected : "+connectedVehicle.getName()+describeBattery(state));
+    }
 
+    private String describeBattery(EVState state) {
+        if (state == null || state.getCharge_limit_soc() <= 0) {
+            return "";
+        }
+        int carLimit = state.getCharge_limit_soc();
+        int maxChargingLevel = configService.getEVChargingConfigs().getMaxChargingLevel();
+        String text = "\nBattery "+state.getBattery_level()+"%, ";
+        if (maxChargingLevel == 0) {
+            //no level configured: only the car's own limit ends charging
+            return text+"car limit "+carLimit+"%";
+        }
+        if (state.getBattery_level() >= maxChargingLevel) {
+            return text+"no maximum charging (only below "+maxChargingLevel+"%), car limit "+carLimit+"%";
+        }
+        text += "maximum charging up to "+maxChargingLevel+"%";
+        if (carLimit < maxChargingLevel) {
+            text += "\nWarning: the car's own limit is "+carLimit+"%, so it will stop charging sooner";
+        }
+        return text;
     }
 
     public boolean handleChargerState(ChargerState newChargerState) {

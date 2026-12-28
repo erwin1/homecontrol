@@ -2,6 +2,7 @@ package homecontrol.services.powercontrol;
 
 import homecontrol.metrics.MetricsLogger;
 import homecontrol.services.config.ConfigService;
+import homecontrol.services.config.EVChargingConfigs;
 import homecontrol.services.ev.*;
 import homecontrol.services.notications.NotificationService;
 import homecontrol.services.notications.NotificationType;
@@ -238,6 +239,62 @@ public class EVControlServiceTest {
 
             assertThrows(NullPointerException.class,
                     () -> evControlService.handleChargerState(state(ChargerState.State.Waiting, T1)));
+        }
+    }
+
+    @Nested
+    class ConnectedNotification {
+
+        @Test
+        void targetBelowMaxCharging_warns() throws EVException {
+            connectVolvo(42, 60, 70);
+            verify(notificationService).sendNotification(NotificationType.IMPORTANT, "Vehicle connected : Volvo\nBattery 42%, maximum charging up to 70%"
+                    + "\nWarning: the car's own limit is 60%, so it will stop charging sooner");
+        }
+
+        @Test
+        void targetEqualToMaxCharging_doesNotWarn() throws EVException {
+            connectVolvo(42, 70, 70);
+            verify(notificationService).sendNotification(NotificationType.IMPORTANT, "Vehicle connected : Volvo\nBattery 42%, maximum charging up to 70%");
+        }
+
+        @Test
+        void batteryAtOrAboveMaxCharging_saysItDoesNotApply() throws EVException {
+            connectVolvo(70, 90, 70);
+            verify(notificationService).sendNotification(NotificationType.IMPORTANT,
+                    "Vehicle connected : Volvo\nBattery 70%, no maximum charging (only below 70%), car limit 90%");
+        }
+
+        @Test
+        void batteryJustBelowMaxCharging_showsTheConfiguredLevel() throws EVException {
+            connectVolvo(69, 90, 70);
+            verify(notificationService).sendNotification(NotificationType.IMPORTANT,
+                    "Vehicle connected : Volvo\nBattery 69%, maximum charging up to 70%");
+        }
+
+        @Test
+        void noMaxCharging_showsTheCarLimit() throws EVException {
+            connectVolvo(42, 50, 0);
+            verify(notificationService).sendNotification(NotificationType.IMPORTANT, "Vehicle connected : Volvo\nBattery 42%, car limit 50%");
+        }
+
+        @Test
+        void vehicleSelectedByTagWithHigherTarget_showsOnlyTheConfiguredLevel() throws EVException {
+            when(volvo.getTags()).thenReturn(List.of("6C3DC05F"));
+            connectVolvo(42, 80, 70);
+            verify(notificationService).sendNotification(NotificationType.IMPORTANT, "Vehicle connected : Volvo\nBattery 42%, maximum charging up to 70%");
+        }
+
+        private void connectVolvo(int level, int target, int maxChargingLevel) throws EVException {
+            EVChargingConfigs configs = mock(EVChargingConfigs.class);
+            when(configs.getMaxChargingLevel()).thenReturn(maxChargingLevel);
+            when(configService.getEVChargingConfigs()).thenReturn(configs);
+            EVState s = new EVState();
+            s.setCharging_state("Connected");
+            s.setBattery_level(level);
+            s.setCharge_limit_soc(target);
+            when(volvo.getCurrentState(any())).thenReturn(s);
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T1).setVehicleTag("6C3DC05F"));
         }
     }
 
