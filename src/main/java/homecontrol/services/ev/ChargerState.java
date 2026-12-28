@@ -12,6 +12,8 @@ public class ChargerState {
 
     private State state;
     private ZonedDateTime timestamp;
+    private Long sessionNumber;
+    private String vehicleTag;
 
     public State getState() {
         return state;
@@ -31,11 +33,33 @@ public class ChargerState {
         return this;
     }
 
+    /** Number the charger gave to the charging session, null when unknown. */
+    public Long getSessionNumber() {
+        return sessionNumber;
+    }
+
+    public ChargerState setSessionNumber(Long sessionNumber) {
+        this.sessionNumber = sessionNumber;
+        return this;
+    }
+
+    /** RFID tag that started the charging session, null when unknown. */
+    public String getVehicleTag() {
+        return vehicleTag;
+    }
+
+    public ChargerState setVehicleTag(String vehicleTag) {
+        this.vehicleTag = vehicleTag;
+        return this;
+    }
+
     @Override
     public String toString() {
         return "ChargerState{" +
                 "state=" + state +
                 ", timestamp=" + timestamp +
+                ", sessionNumber=" + sessionNumber +
+                ", vehicleTag=" + vehicleTag +
                 '}';
     }
 }

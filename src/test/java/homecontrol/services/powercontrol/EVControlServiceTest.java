@@ -242,6 +242,101 @@ public class EVControlServiceTest {
     }
 
     @Nested
+    class VehicleTags {
+
+        @BeforeEach
+        void setup() {
+            when(tesla.getTags()).thenReturn(List.of("1D03C73D010003"));
+            when(volvo.getTags()).thenReturn(List.of("other", "6c3dc05f"));
+        }
+
+        @Test
+        void tagSelectsVehicleWithoutAskingTheOthers() throws EVException {
+            vehicleState(tesla, "Connected");
+
+            evControlService.handleChargerState(tagged(T1, 8, "6C3DC05F"));
+
+            assertSame(volvo, evControlService.getConnectedVehicle());
+            verify(volvo).getCurrentState(StateRefresh.REFRESH_ALWAYS);
+            verify(tesla, never()).getCurrentState(any());
+        }
+
+        @Test
+        void unknownTag_fallsBackToDetection() throws EVException {
+            vehicleState(tesla, "Connected");
+            evControlService.handleChargerState(tagged(T1, 8, "FFFF"));
+            assertSame(tesla, evControlService.getConnectedVehicle());
+        }
+
+        @Test
+        void tagOfUnconfiguredVehicle_fallsBackToDetection() throws EVException {
+            when(volvo.isConfigured()).thenReturn(false);
+            vehicleState(tesla, "Connected");
+            evControlService.handleChargerState(tagged(T1, 8, "6C3DC05F"));
+            assertSame(tesla, evControlService.getConnectedVehicle());
+        }
+
+        @Test
+        void swapWithoutUnplugSeen_stopsFirstAndSelectsNewVehicle() {
+            evControlService.handleChargerState(tagged(T1, 8, "6C3DC05F"));
+            evControlService.changeCharging(16, 230);
+
+            assertTrue(evControlService.handleChargerState(tagged(T2, 9, "1D03C73D010003")));
+            verify(charger).stopCharging();
+            assertSame(tesla, evControlService.getConnectedVehicle());
+
+            evControlService.changeCharging(16, 230);
+            verify(charger, times(2)).changeChargingAmps(16, 230);
+        }
+
+        @Test
+        void failedStopOnSwap_isRetriedNextCycle() {
+            evControlService.handleChargerState(tagged(T1, 8, "6C3DC05F"));
+            doThrow(new RuntimeException("timeout")).doNothing().when(charger).stopCharging();
+
+            assertThrows(RuntimeException.class, () -> evControlService.handleChargerState(tagged(T2, 9, "1D03C73D010003")));
+            evControlService.handleChargerState(tagged(T2, 9, "1D03C73D010003"));
+
+            verify(charger, times(2)).stopCharging();
+            assertSame(tesla, evControlService.getConnectedVehicle());
+        }
+
+        @Test
+        void lateTagOfAnotherVehicle_correctsTheDetectionWithoutStopping() throws EVException {
+            vehicleState(volvo, "Connected");
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T1));
+            assertSame(volvo, evControlService.getConnectedVehicle());
+
+            evControlService.handleChargerState(tagged(T1, 9, "1D03C73D010003"));
+
+            assertSame(tesla, evControlService.getConnectedVehicle());
+            verify(charger, never()).stopCharging();
+        }
+
+        @Test
+        void lateTagOfTheDetectedVehicle_isNotNotifiedAgain() throws EVException {
+            vehicleState(volvo, "Connected");
+            evControlService.handleChargerState(state(ChargerState.State.Waiting, T1));
+            evControlService.handleChargerState(tagged(T1, 9, "6C3DC05F"));
+            verify(notificationService, times(1)).sendNotification(NotificationType.IMPORTANT, "Vehicle connected : Volvo");
+        }
+
+        @Test
+        void unreachableTaggedVehicle_isKeptButItsStateIsUnknown() throws EVException {
+            when(tesla.getCurrentState(any())).thenThrow(new EVException("offline"));
+
+            evControlService.handleChargerState(tagged(T1, 9, "1D03C73D010003"));
+
+            assertSame(tesla, evControlService.getConnectedVehicle());
+            assertNull(evControlService.getCurrentState(StateRefresh.CACHED));
+        }
+
+        private ChargerState tagged(ZonedDateTime timestamp, long sessionNumber, String tag) {
+            return state(ChargerState.State.InProgress, timestamp).setSessionNumber(sessionNumber).setVehicleTag(tag);
+        }
+    }
+
+    @Nested
     class ChangeCharging {
 
         @Test

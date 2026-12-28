@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 
 @ApplicationScoped
@@ -32,6 +33,8 @@ public class VolvoEV implements ElectricVehicle {
     String apiKey;
     @ConfigProperty(name = "EVCHARGING_VOLVO_VEHICLE_VIN")
     Optional<String> vehicleVIN;
+    @ConfigProperty(name = "EVCHARGING_VOLVO_TAGS")
+    Optional<List<String>> tags;
     @Inject
     private VolvoTokenService volvoTokenService;
     private EVState currentState;
@@ -44,6 +47,11 @@ public class VolvoEV implements ElectricVehicle {
     @Override
     public boolean isConfigured() {
         return vehicleVIN.isPresent();
+    }
+
+    @Override
+    public List<String> getTags() {
+        return tags.orElse(List.of());
     }
 
     @Override

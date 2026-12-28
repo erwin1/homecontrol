@@ -3,6 +3,8 @@ package homecontrol.impl.peblar;
 import homecontrol.services.ev.Charger;
 import homecontrol.services.ev.ChargerState;
 import homecontrol.services.ev.StateRefresh;
+import homecontrol.services.notications.NotificationService;
+import homecontrol.services.notications.NotificationType;
 import io.quarkus.cache.CacheResult;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.json.JsonObject;
@@ -42,6 +44,10 @@ import java.util.logging.Logger;
  * {@link ChargerState#getTimestamp()} to detect a new charging session (e.g. another vehicle
  * plugged in between two polls). The timestamp is therefore synthesized: it changes whenever
  * the connected/not-connected status flips, or when the session energy counter goes down.
+ *
+ * <p>When {@code EVCHARGING_CHARGER_WEBPASSWORD} is set, the session number and RFID tag are also read
+ * from the web UI's API ({@link PeblarWebClient}). The timestamp then changes with the session number,
+ * so a vehicle change between two polls is always noticed. Without it, or when it fails, the above applies.
  */
 @ApplicationScoped
 @Typed(PeblarCharger.class)
@@ -50,22 +56,32 @@ public class PeblarCharger implements Charger {
 
     static final int MIN_CHARGING_A = 6;
     static final int MAX_CHARGING_A = 32;
+    /** Number of consecutive failed session lookups before it is notified (once). */
+    static final int FAILED_LOOKUPS_BEFORE_NOTIFICATION = 3;
 
     @ConfigProperty(name = "EVCHARGING_CHARGER_IP")
     String chargerIp;
     @ConfigProperty(name = "EVCHARGING_CHARGER_APITOKEN")
     Optional<String> apiToken;
+    @ConfigProperty(name = "EVCHARGING_CHARGER_WEBPASSWORD")
+    Optional<String> webPassword;
     @ConfigProperty(name = "EVCHARGING_CONSUMPTIONMETER_OFFSET", defaultValue = "0")
     long consumptionMeterOffset;
 
     @Inject
     Clock clock;
+    @Inject
+    NotificationService notificationService;
 
     private final HttpClient http;
 
     private ChargerState state;
     private ZonedDateTime sessionTimestamp;
     private long lastSessionEnergyWh = -1;
+    private PeblarWebClient webClient;
+    /** Session of the connected vehicle, null as long as it is unknown. */
+    private PeblarWebClient.Session session;
+    private int failedLookups;
 
     private volatile int activePowerW;
     private volatile int currentChargingAmps;
@@ -149,16 +165,77 @@ public class PeblarCharger implements Charger {
         if (sessionTimestamp == null || state == null || connected != previouslyConnected) {
             sessionTimestamp = now;
             lastSessionEnergyWh = -1;
+            session = null;
         }
         if (connected) {
             long sessionEnergy = readMeter().getLong("EnergySession", 0L);
-            if (lastSessionEnergyWh >= 0 && sessionEnergy < lastSessionEnergyWh) {
-                LOGGER.info("Peblar session energy dropped from " + lastSessionEnergyWh + " to " + sessionEnergy + " Wh: new session");
-                sessionTimestamp = now;
+            boolean energyDropped = lastSessionEnergyWh >= 0 && sessionEnergy < lastSessionEnergyWh;
+            if (energyDropped) {
+                LOGGER.info("Peblar session energy dropped from " + lastSessionEnergyWh + " to " + sessionEnergy + " Wh");
             }
             lastSessionEnergyWh = sessionEnergy;
+            if (updateSession(energyDropped)) {
+                sessionTimestamp = now;
+            }
         }
-        return new ChargerState().setState(mapped).setTimestamp(sessionTimestamp);
+        return new ChargerState().setState(mapped).setTimestamp(sessionTimestamp)
+                .setSessionNumber(session == null ? null : session.number())
+                .setVehicleTag(session == null ? null : session.tag());
+    }
+
+    /**
+     * Updates {@link #session} for the connected vehicle.
+     *
+     * @return true if another charging session began since the previous poll
+     */
+    private boolean updateSession(boolean energyDropped) {
+        //an ended session belongs to the previous vehicle: its tag must not be used for this one
+        PeblarWebClient.Session open = readLatestSession().filter(PeblarWebClient.Session::open).orElse(null);
+        if (open == null) {
+            if (energyDropped) {
+                session = null;
+            }
+            return energyDropped;
+        }
+        //the first time the session is found it is the one that was already going on, unless the energy dropped
+        boolean newSession = session == null ? energyDropped : session.number() != open.number();
+        if (session == null || newSession) {
+            LOGGER.info("Peblar session " + open.number() + " tag " + open.tag());
+        }
+        session = open;
+        return newSession;
+    }
+
+    /** Never throws: charging control must keep working without the web API. */
+    private Optional<PeblarWebClient.Session> readLatestSession() {
+        String password = webPassword.orElse("");
+        if (password.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            if (webClient == null) {
+                webClient = new PeblarWebClient(http, chargerIp, password, clock);
+            }
+            var latest = webClient.readLatestSession(session);
+            failedLookups = 0;
+            return latest;
+        } catch (IOException | RuntimeException e) {
+            failedLookups++;
+            LOGGER.warning("Could not read Peblar session (" + failedLookups + "x): " + e);
+            if (failedLookups == FAILED_LOOKUPS_BEFORE_NOTIFICATION) {
+                notifyLookupFailure(e);
+            }
+            return Optional.empty();
+        }
+    }
+
+    private void notifyLookupFailure(Exception cause) {
+        try {
+            notificationService.sendNotification(NotificationType.WARNING,
+                    "Cannot read the RFID tag from the Peblar, using normal vehicle detection: " + cause.getMessage());
+        } catch (RuntimeException e) {
+            LOGGER.warning("Could not send notification: " + e);
+        }
     }
 
     /**

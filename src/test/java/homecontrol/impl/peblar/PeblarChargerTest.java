@@ -3,6 +3,9 @@ package homecontrol.impl.peblar;
 import com.sun.net.httpserver.HttpServer;
 import homecontrol.services.ev.ChargerState;
 import homecontrol.services.ev.StateRefresh;
+import homecontrol.services.notications.NotificationService;
+import homecontrol.services.notications.NotificationType;
+import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +23,8 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 class PeblarChargerTest {
 
@@ -34,6 +39,17 @@ class PeblarChargerTest {
     private volatile int statusCode = 200;
     private final List<String> patches = new ArrayList<>();
     private final List<String> authHeaders = new ArrayList<>();
+
+    private static final String VOLVO_TAG = "6C3DC05F";
+    private static final String TESLA_TAG = "1D03C73D010003";
+    private static final long START = 1798311430L;
+    private final NotificationService notificationService = mock(NotificationService.class);
+    private volatile JsonArray sessions = new JsonArray();
+    private volatile String acceptedPassword = "web-password";
+    private volatile String validCookie;
+    private volatile int historyStatus = 200;
+    private final List<String> logins = new ArrayList<>();
+    private final List<String> historyQueries = new ArrayList<>();
 
     @BeforeEach
     void setUp() throws IOException {
@@ -54,6 +70,36 @@ class PeblarChargerTest {
                 .put("EnergyTotal", energyTotal)
                 .put("EnergySession", energySession)
                 .encode()));
+        server.createContext("/api/v1/auth/login", ex -> {
+            JsonObject body = new JsonObject(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            logins.add(body.getString("Password"));
+            if (acceptedPassword.equals(body.getString("Password"))) {
+                validCookie = "sessionid=s" + logins.size();
+                ex.getResponseHeaders().add("Set-Cookie", validCookie + "; path=/; SameSite=Strict");
+                ex.sendResponseHeaders(204, -1);
+            } else {
+                ex.sendResponseHeaders(401, -1);
+            }
+            ex.close();
+        });
+        server.createContext("/api/v1/statistics/meterhistory", ex -> {
+            String query = ex.getRequestURI().getQuery();
+            historyQueries.add(String.valueOf(query));
+            if (validCookie == null || !validCookie.equals(ex.getRequestHeaders().getFirst("Cookie"))) {
+                ex.sendResponseHeaders(401, -1);
+                ex.close();
+                return;
+            }
+            long from = query == null ? 0 : Instant.parse(query.substring("StartTime=".length())).getEpochSecond();
+            JsonArray selected = new JsonArray();
+            sessions.stream().map(JsonObject.class::cast)
+                    .filter(s -> s.getLong("SessionStartTime") >= from).forEach(selected::add);
+            byte[] bytes = (selected.isEmpty() ? new JsonObject().put("NoSessions", true)
+                    : new JsonObject().put("Session", selected)).encode().getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(historyStatus, bytes.length);
+            ex.getResponseBody().write(bytes);
+            ex.close();
+        });
         server.start();
 
         clock = new MutableClock(Instant.parse("2026-12-04T10:00:00Z"));
@@ -62,6 +108,8 @@ class PeblarChargerTest {
         charger.apiToken = Optional.of("secret-token");
         charger.consumptionMeterOffset = 0;
         charger.clock = clock;
+        charger.notificationService = notificationService;
+        charger.webPassword = Optional.empty();
     }
 
     @AfterEach
@@ -177,6 +225,165 @@ class PeblarChargerTest {
         statusCode = 401;
         var e = assertThrows(UncheckedIOException.class, () -> charger.getCurrentState(StateRefresh.REFRESH_ALWAYS));
         assertTrue(e.getCause().getMessage().contains("HTTP 401"));
+    }
+
+    @Test
+    void withoutWebPassword_webApiIsNotUsed() {
+        cpState = "State C";
+        ChargerState state = poll();
+        assertNull(state.getVehicleTag());
+        assertNull(state.getSessionNumber());
+        assertTrue(logins.isEmpty());
+        assertTrue(historyQueries.isEmpty());
+    }
+
+    @Test
+    void notConnected_doesNotReadSessions() {
+        useWebApi(session(8, START, true, VOLVO_TAG));
+        assertNull(poll().getVehicleTag());
+        assertTrue(logins.isEmpty());
+    }
+
+    @Test
+    void openSession_givesTagWithOneLoginAndFilteredReads() {
+        useWebApi(session(8, START - 5000, false, VOLVO_TAG), session(9, START, true, TESLA_TAG));
+        cpState = "State C";
+        ChargerState first = poll();
+        ChargerState second = poll();
+
+        assertEquals(TESLA_TAG, first.getVehicleTag());
+        assertEquals(9L, first.getSessionNumber());
+        assertEquals(TESLA_TAG, second.getVehicleTag());
+        assertEquals(first.getTimestamp(), second.getTimestamp());
+        assertEquals(1, logins.size());
+        assertEquals(List.of("null", "StartTime=" + Instant.ofEpochSecond(START - 60)), historyQueries);
+    }
+
+    @Test
+    void swapBetweenPolls_isDetectedWithoutEnergyDrop() {
+        useWebApi(session(8, START, true, VOLVO_TAG));
+        cpState = "State B";
+        var t0 = poll().getTimestamp();
+
+        sessions = new JsonArray().add(session(8, START, false, VOLVO_TAG)).add(session(9, START + 100, true, TESLA_TAG));
+        ChargerState state = poll();
+
+        assertNotEquals(t0, state.getTimestamp());
+        assertEquals(TESLA_TAG, state.getVehicleTag());
+        assertEquals(9L, state.getSessionNumber());
+    }
+
+    @Test
+    void endedSession_isNeverUsedForANewlyConnectedVehicle() {
+        useWebApi(session(8, START, false, VOLVO_TAG));
+        poll();
+        cpState = "State B";
+        ChargerState connected = poll();
+        assertNull(connected.getVehicleTag());
+
+        //listed later: same plug-in, so not a new session
+        sessions.add(session(9, START + 100, true, TESLA_TAG));
+        ChargerState listed = poll();
+        assertEquals(TESLA_TAG, listed.getVehicleTag());
+        assertEquals(connected.getTimestamp(), listed.getTimestamp());
+    }
+
+    @Test
+    void unplugForgetsTheSession() {
+        useWebApi(session(8, START, true, VOLVO_TAG));
+        cpState = "State C";
+        poll();
+        cpState = "State A";
+        ChargerState state = poll();
+        assertNull(state.getVehicleTag());
+        assertNull(state.getSessionNumber());
+    }
+
+    @Test
+    void failedLookups_keepTheSessionAndNotifyOnce() {
+        useWebApi(session(8, START, true, VOLVO_TAG));
+        cpState = "State C";
+        ChargerState before = poll();
+
+        historyStatus = 500;
+        for (int i = 0; i < 5; i++) {
+            ChargerState state = poll();
+            assertEquals(before.getTimestamp(), state.getTimestamp());
+            assertEquals(VOLVO_TAG, state.getVehicleTag());
+        }
+        verify(notificationService, times(1)).sendNotification(eq(NotificationType.WARNING), anyString());
+
+        historyStatus = 200;
+        assertEquals(before.getTimestamp(), poll().getTimestamp());
+    }
+
+    @Test
+    void failedLookupWithEnergyDrop_isANewSessionWithoutTag() {
+        useWebApi(session(8, START, true, VOLVO_TAG));
+        cpState = "State C";
+        energySession = 3000;
+        var t0 = poll().getTimestamp();
+
+        historyStatus = 500;
+        energySession = 20;
+        ChargerState state = poll();
+        assertNotEquals(t0, state.getTimestamp());
+        assertNull(state.getVehicleTag());
+    }
+
+    @Test
+    void failingNotification_doesNotBreakTheState() {
+        useWebApi();
+        historyStatus = 500;
+        doThrow(new RuntimeException("slack")).when(notificationService).sendNotification(any(), any());
+        cpState = "State C";
+        for (int i = 0; i < 4; i++) {
+            assertEquals(ChargerState.State.InProgress, poll().getState());
+        }
+    }
+
+    @Test
+    void expiredLogin_isRenewedInTheSamePoll() {
+        useWebApi(session(8, START, true, VOLVO_TAG));
+        cpState = "State C";
+        poll();
+        validCookie = "sessionid=other";
+        assertEquals(VOLVO_TAG, poll().getVehicleTag());
+        assertEquals(2, logins.size());
+    }
+
+    @Test
+    void rejectedLogin_isRetriedLessAndLess() {
+        useWebApi(session(8, START, true, VOLVO_TAG));
+        acceptedPassword = "changed";
+        cpState = "State C";
+        for (int i = 0; i < 15; i++) {
+            assertNull(poll().getVehicleTag());
+        }
+        assertEquals(4, logins.size(), "at 0, 2, 6 and 14 minutes");
+
+        acceptedPassword = "web-password";
+        clock.advanceMinutes(60);
+        assertEquals(VOLVO_TAG, poll().getVehicleTag());
+    }
+
+    private void useWebApi(JsonObject... initial) {
+        charger.webPassword = Optional.of("web-password");
+        sessions = new JsonArray();
+        for (JsonObject s : initial) {
+            sessions.add(s);
+        }
+    }
+
+    /** Refreshes like the control loop does, one minute after the previous poll. */
+    private ChargerState poll() {
+        clock.advanceMinutes(1);
+        return charger.getCurrentState(StateRefresh.REFRESH_ALWAYS);
+    }
+
+    private static JsonObject session(long number, long start, boolean open, String tag) {
+        JsonObject s = new JsonObject().put("SessionNumber", number).put("SessionStartTime", start).put("AuthToken", tag);
+        return open ? s : s.put("SessionEndTime", start + 50);
     }
 
     static class MutableClock extends Clock {

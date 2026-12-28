@@ -65,7 +65,8 @@ public class PowerControlService {
     /** Number of consecutive failed cycles before charging is limited to the fail-safe current. */
     static final int FAILED_CYCLES_BEFORE_FAILSAFE = 2;
 
-    boolean reportChargeLimit = false;
+    /** Name of the vehicle that was reported as fully charged, null if none. */
+    private String reportedFullyCharged;
     private int failedCycles = 0;
 
     public boolean refreshChargerState() {
@@ -98,7 +99,7 @@ public class PowerControlService {
         LOGGER.fine("chargerState = "+chargerState.getState()+" timestamp = "+chargerState.getTimestamp());
         boolean changedChargerState = evControlService.handleChargerState(chargerState);
         if (chargerState.getState().equals(ChargerState.State.NotConnected)) {
-            reportChargeLimit = false;
+            reportedFullyCharged = null;
             LOGGER.log(Level.INFO, "Charger Not Connected");
             batteryControlService.onChargeEvent(BatteryControlService.ChargeEvent.NO_CHARGING);
             return;
@@ -109,9 +110,11 @@ public class PowerControlService {
         //STAP 1
         if (evState != null && evState.getBattery_level() >= evState.getCharge_limit_soc()) {
             LOGGER.log(Level.INFO, "Already at charging limit.");
-            if (!reportChargeLimit) {
-                reportChargeLimit = true;
-                notificationService.sendNotification(NotificationType.IMPORTANT, evControlService.getConnectedVehicle().getName()+ " fully charged");
+            String vehicleName = evControlService.getConnectedVehicle().getName();
+            //by name, as another vehicle can be plugged in without the charger being seen as not connected
+            if (!vehicleName.equals(reportedFullyCharged)) {
+                reportedFullyCharged = vehicleName;
+                notificationService.sendNotification(NotificationType.IMPORTANT, vehicleName + " fully charged");
             }
             batteryControlService.onChargeEvent(BatteryControlService.ChargeEvent.NO_CHARGING);
             return;

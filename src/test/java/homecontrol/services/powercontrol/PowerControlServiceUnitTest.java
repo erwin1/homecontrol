@@ -194,7 +194,19 @@ public class PowerControlServiceUnitTest {
             verify(notificationService, times(2)).sendNotification(NotificationType.IMPORTANT, "Tesla fully charged");
         }
 
-        /** Current behaviour: only unplugging resets the flag, so reaching a raised limit is not notified. */
+        @Test
+        void otherVehicleWithoutUnplugSeen_isNotifiedToo() throws EVException {
+            evState(80, 80);
+            service.controlEVCharging();
+
+            when(vehicle.getName()).thenReturn("Volvo");
+            service.controlEVCharging();
+
+            verify(notificationService).sendNotification(NotificationType.IMPORTANT, "Tesla fully charged");
+            verify(notificationService).sendNotification(NotificationType.IMPORTANT, "Volvo fully charged");
+        }
+
+        /** Current behaviour: only unplugging or another vehicle resets it, so reaching a raised limit is not notified. */
         @Test
         void raisedLimitReachedWithoutUnplug_isNotNotifiedAgain() throws EVException {
             evState(80, 80);

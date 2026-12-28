@@ -18,6 +18,7 @@ import org.eclipse.microprofile.faulttolerance.Retry;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -46,6 +47,8 @@ public class TeslaEV implements ElectricVehicle {
     String refreshToken;
     @ConfigProperty(name = "EVCHARGING_TESLA_VEHICLE")
     Optional<String> vehicle;
+    @ConfigProperty(name = "EVCHARGING_TESLA_TAGS")
+    Optional<List<String>> tags;
 
     private TeslaAPIClient teslaAPIClient;
 
@@ -68,6 +71,11 @@ public class TeslaEV implements ElectricVehicle {
     @Override
     public boolean isConfigured() {
         return vehicle.isPresent();
+    }
+
+    @Override
+    public List<String> getTags() {
+        return tags.orElse(List.of());
     }
 
     @Override

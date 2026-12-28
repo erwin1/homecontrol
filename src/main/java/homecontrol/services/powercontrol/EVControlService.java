@@ -10,6 +10,7 @@ import jakarta.enterprise.inject.Any;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 
+import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -33,6 +34,8 @@ public class EVControlService {
 
     private ChargerState storedChargerState;
     private ElectricVehicle connectedVehicle;
+    //identified by its tag, but it could not be contacted: control charging as for an unknown vehicle
+    private boolean vehicleUnreachable;
 
     private static final int DEFAULT_VOLTAGE = 230;
 
@@ -45,13 +48,18 @@ public class EVControlService {
     }
 
     public EVState getCurrentState(StateRefresh refresh) throws EVException {
-        if (connectedVehicle == null) {
+        if (connectedVehicle == null || vehicleUnreachable) {
             return null;
         }
         return connectedVehicle.getCurrentState(refresh);
     }
 
-    private void detectConnectedVehicle() {
+    private void detectConnectedVehicle(String tag) {
+        Optional<ElectricVehicle> tagged = findVehicleByTag(tag);
+        if (tagged.isPresent()) {
+            connectTaggedVehicle(tagged.get());
+            return;
+        }
         ElectricVehicle selected = null;
         for(ElectricVehicle ev : allVehicles) {
             if (ev.isConfigured()) {
@@ -70,12 +78,55 @@ public class EVControlService {
             }
         }
 
-        if (selected != null) {
-            LOGGER.info("detected vehicle: "+selected.getName());
-            connectedVehicle = selected;
-        } else {
-            connectedVehicle = new OtherElectricVehicle();
+        connectVehicle(selected != null ? selected : new OtherElectricVehicle(), false);
+    }
+
+    private Optional<ElectricVehicle> findVehicleByTag(String tag) {
+        if (tag == null) {
+            return Optional.empty();
         }
+        for (ElectricVehicle ev : allVehicles) {
+            if (ev.isConfigured() && ev.getTags().stream().anyMatch(t -> t.trim().equalsIgnoreCase(tag))) {
+                return Optional.of(ev);
+            }
+        }
+        LOGGER.warning("no vehicle configured for tag "+tag);
+        return Optional.empty();
+    }
+
+    private void connectTaggedVehicle(ElectricVehicle vehicle) {
+        boolean unreachable = false;
+        try {
+            //the cached state can be from before the last drive
+            unreachable = vehicle.getCurrentState(StateRefresh.REFRESH_ALWAYS) == null;
+        } catch (EVException e) {
+            unreachable = true;
+            notificationService.sendNotification(NotificationType.ERROR, "Detect Vehicle: error contacting "+vehicle.getName()+" "+e);
+        }
+        connectVehicle(vehicle, unreachable);
+    }
+
+    /** The tag can become known after the vehicle was already detected in another way. */
+    private void applyLateTag(ChargerState newChargerState) {
+        String tag = newChargerState.getVehicleTag();
+        if (connectedVehicle == null || tag == null || tag.equals(storedChargerState.getVehicleTag())) {
+            return;
+        }
+        findVehicleByTag(tag)
+                .filter(ev -> !ev.getName().equals(connectedVehicle.getName()))
+                .ifPresent(this::connectTaggedVehicle);
+    }
+
+    /** Only true when the charger reports session numbers: a changed timestamp alone is no proof. */
+    private static boolean isOtherSession(ChargerState previous, ChargerState current) {
+        return previous.getSessionNumber() != null && current.getSessionNumber() != null
+                && !previous.getSessionNumber().equals(current.getSessionNumber());
+    }
+
+    private void connectVehicle(ElectricVehicle vehicle, boolean unreachable) {
+        LOGGER.info("detected vehicle: "+vehicle.getName());
+        connectedVehicle = vehicle;
+        vehicleUnreachable = unreachable;
         metricsLogger.logEVCharging("VEHICLE_DETECTED_"+connectedVehicle.getName().toUpperCase(), 0);
         metricsLogger.logChargerDataPoint(connectedVehicle.getName());
         notificationService.sendNotification(NotificationType.IMPORTANT, "Vehicle connected : "+connectedVehicle.getName());
@@ -86,7 +137,11 @@ public class EVControlService {
         if (storedChargerState != null && !storedChargerState.getTimestamp().equals(newChargerState.getTimestamp()) && !newChargerState.getState().equals(ChargerState.State.NotConnected)) {
             LOGGER.info("Charger state timestamp differs from previous. "+newChargerState.getTimestamp()+" previous timestamp = "+storedChargerState.getTimestamp()+". Detect if connected vehicle changed.");
             //special case: connected vehicle may have changed since the last check
-            detectConnectedVehicle();
+            if (isOtherSession(storedChargerState, newChargerState)) {
+                LOGGER.info("new charging session: do not continue with the current of the previous one");
+                stopCharging();
+            }
+            detectConnectedVehicle(newChargerState.getVehicleTag());
             this.storedChargerState = newChargerState;
             return true;
         }
@@ -101,14 +156,18 @@ public class EVControlService {
                 notificationService.sendNotification(NotificationType.IMPORTANT, "Vehicle disconnected");
             } else if (storedChargerState.getState().equals(ChargerState.State.NotConnected)) {
                 //previously not connected, so have to detect vehicle
-                detectConnectedVehicle();
+                detectConnectedVehicle(newChargerState.getVehicleTag());
+            } else {
+                applyLateTag(newChargerState);
             }
             this.storedChargerState = newChargerState;
             return true;
         } else if (storedChargerState == null) {
             if (!newChargerState.getState().equals(ChargerState.State.NotConnected)) {
-                detectConnectedVehicle();
+                detectConnectedVehicle(newChargerState.getVehicleTag());
             }
+        } else {
+            applyLateTag(newChargerState);
         }
         this.storedChargerState = newChargerState;
         return false;

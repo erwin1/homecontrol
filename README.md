@@ -61,6 +61,7 @@ Make sure to configure these settings in `.env`:
 EVCHARGING_CHARGER_TYPE=PEBLAR             # PEBLAR or SMA (default PEBLAR)
 EVCHARGING_CHARGER_IP=...
 EVCHARGING_CHARGER_APITOKEN=...            # Peblar only
+EVCHARGING_CHARGER_WEBPASSWORD=...         # Peblar only, optional: recognize the car by its RFID tag
 EVCHARGING_CHARGER_USERNAME=...            # SMA only
 EVCHARGING_CHARGER_PASSWORD=...            # SMA only
 EVCHARGING_CONSUMPTIONMETER_OFFSET=0       # optional, Wh added to the charger's meter reading
@@ -76,10 +77,12 @@ EVCHARGING_TESLA_TOKEN_NAME=...
 EVCHARGING_TESLA_CACHE_FILE=...
 EVCHARGING_TESLA_COMMAND_SDK=...
 EVCHARGING_TESLA_REFRESHTOKEN=...
+EVCHARGING_TESLA_TAGS=...                  # optional, RFID tag(s) used for this car, comma separated
 #VOLVO
 EVCHARGING_VOLVO_NAME=...
 EVCHARGING_VOLVO_VEHICLE_VIN=...           # leave unset to disable Volvo
 EVCHARGING_VOLVO_APIKEY=...
+EVCHARGING_VOLVO_TAGS=...                  # optional, RFID tag(s) used for this car, comma separated
 #SLACK
 EVCHARGING_SLACK_URL=...
 EVCHARGING_SLACK_CHANNEL=...
@@ -110,6 +113,12 @@ curl -s -H "Authorization: <token>" http://<peblar-ip>/api/wlac/v1/health
 ```
 
 This should return `"AccessMode" : "ReadWrite"`.
+
+To recognize the car by the RFID tag used to start charging, set `EVCHARGING_CHARGER_WEBPASSWORD` to the password of
+the admin web interface, and `EVCHARGING_TESLA_TAGS` / `EVCHARGING_VOLVO_TAGS` to the tag identifiers shown in its
+authorization settings. This also detects a car change between two runs of the control loop. It uses the undocumented
+API of the web interface, so it can stop working after a firmware update. Without it, or for an unknown tag,
+homecontrol asks the cars themselves which one is connected.
 
 To stop charging, homecontrol sets the charging current to 0 A, and this stays set on the charger. If homecontrol
 is not running, charging will not start when a car is plugged in. Switching the mode to OFF in the config page
