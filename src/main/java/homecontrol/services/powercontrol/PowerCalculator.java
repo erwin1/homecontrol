@@ -125,7 +125,7 @@ public class PowerCalculator {
                 PeakOptimizedChargingService.Result result = peakOptimizedChargingService.tick(new PeakOptimizedChargingService.Input(
                         nowEpoch, passedTimeInSec, currentPowerFromGridW - currentPowerToGridW, activePower.getActivePowerAverage(),
                         chargingW, solarYieldW, currentMonth15minPeak, voltage, requestedChargingA,
-                        chargingStrategy.getMinSolarYieldW()));
+                        chargingStrategy.getMinSolarYieldW(), minimumChargingA));
                 chargeAtAmps = result.amps();
                 reason = result.reason();
                 expectedHouseLoadW = result.expectedHouseLoadW();

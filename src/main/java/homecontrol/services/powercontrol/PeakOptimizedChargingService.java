@@ -11,6 +11,8 @@ import java.util.Deque;
  *   <li>At the end of each quarter hour a level is chosen that should hold during the whole next one,
  *       using the recent house load (everything except the EV) as prediction.</li>
  *   <li>During the quarter the level is lowered as soon as the projected average gets too close to the target.</li>
+ *   <li>Charging is not stopped as long as it can continue at the minimum current for one more cycle and still be stopped
+ *       in time. So a load that switches on and off, like an oven, does not stop and start the car all the time.</li>
  *   <li>It is raised only when clearly more has been possible for some minutes, or right away with enough solar.</li>
  * </ul>
  * Expects one call per control cycle (1 minute).
@@ -36,6 +38,8 @@ public class PeakOptimizedChargingService {
     /** Reducing for the last seconds has no effect on the average anymore. */
     static final int NO_REDUCE_LAST_SEC = 20;
     static final int RECENT_SEC = 3 * 60;
+    /** Time until the next decision, in which the house may keep using the most it did recently. */
+    static final int CYCLE_SEC = 60;
 
     /** A car draws a bit less than requested; more than this is not compensated. */
     static final double MAX_SHORTFALL_A = 2;
@@ -48,9 +52,10 @@ public class PeakOptimizedChargingService {
      * @param passedSec      seconds since the start of the quarter hour
      * @param requestedA     current last sent to the charger, 0 = unknown or stopped
      * @param minSolarYieldW solar yield from which extra room is used right away (0 = any solar)
+     * @param minimumA       lowest charging current, below this charging has to stop
      */
     public record Input(long epochSec, int passedSec, int gridW, int periodAverageW, int chargingW, int solarW,
-                        int targetPeakW, double voltage, int requestedA, int minSolarYieldW) {
+                        int targetPeakW, double voltage, int requestedA, int minSolarYieldW, int minimumA) {
     }
 
     /**
@@ -144,6 +149,11 @@ public class PeakOptimizedChargingService {
                 reason = "hold " + currentA + "A";
             }
         }
+        if (newA < in.minimumA && in.requestedA > 0 && remainingSec > LAST_CYCLE_SEC
+                && canStopLater(in, remainingSec, houseLoadW, recentW, marginW)) {
+            newA = in.minimumA;
+            reason = "hold minimum " + newA + "A: can still stop later (quarter heading for " + projectedW + "W)";
+        }
         if (newA != currentA || remainingSec <= LAST_CYCLE_SEC) {
             raiseCycles = 0;
         }
@@ -152,6 +162,13 @@ public class PeakOptimizedChargingService {
         }
         previousRequestedA = in.requestedA;
         return new Result(newA, reason, (int) Math.round(expectedW), projectedW);
+    }
+
+    /** @return true if the quarter stays below the target when charging continues at the minimum and stops in the next cycle */
+    private static boolean canStopLater(Input in, int remainingSec, int houseLoadW, double recentW, int marginW) {
+        double nextCycleW = Math.max(houseLoadW, recentW) + in.minimumA * in.voltage;
+        double usedWs = nextCycleW * CYCLE_SEC + recentW * (remainingSec - CYCLE_SEC);
+        return in.periodAverageW + usedWs / PERIOD_SEC <= in.targetPeakW - marginW;
     }
 
     private static int changeOrKeep(int currentA, int plannedA) {
