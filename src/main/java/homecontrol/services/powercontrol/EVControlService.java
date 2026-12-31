@@ -46,8 +46,8 @@ public class EVControlService {
     private Instant waitingForTagSince;
     private boolean tagReminderSent;
 
-    /** Normal time between plugging in and scanning the tag. */
-    static final Duration TAG_REMINDER_DELAY = Duration.ofMinutes(2);
+    /** Enough time to scan the tag. Shorter than the control loop, so the reminder is sent in the next cycle. */
+    static final Duration TAG_REMINDER_DELAY = Duration.ofSeconds(30);
 
     private static final int DEFAULT_VOLTAGE = 230;
 

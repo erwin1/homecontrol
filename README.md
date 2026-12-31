@@ -121,7 +121,7 @@ API of the web interface, so it can stop working after a firmware update. Withou
 homecontrol asks the cars themselves which one is connected.
 
 Between plugging in and scanning the tag, homecontrol waits and does not contact the cars. If the tag is still not
-scanned after 2 minutes, you get a notification.
+scanned at the next check, you get a notification: 1 to 2 minutes after plugging in.
 
 To stop charging, homecontrol sets the charging current to 0 A, and this stays set on the charger. If homecontrol
 is not running, charging will not start when a car is plugged in. Switching the mode to OFF in the config page

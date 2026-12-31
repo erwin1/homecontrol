@@ -436,7 +436,7 @@ public class EVControlServiceTest {
         @Test
         void tagNotScanned_isNotRemindedTooEarly() {
             evControlService.handleChargerState(waiting(T1));
-            when(clock.instant()).thenReturn(T1.toInstant().plusSeconds(119));
+            when(clock.instant()).thenReturn(T1.toInstant().plusSeconds(29));
             evControlService.handleChargerState(waiting(T1));
             verifyNoInteractions(notificationService);
         }
@@ -444,7 +444,7 @@ public class EVControlServiceTest {
         private void plugInAndForgetTag() {
             Instant start = T1.toInstant();
             evControlService.handleChargerState(state(ChargerState.State.NotConnected, T1));
-            for (int second : new int[]{0, 60, 119, 120, 180, 240}) {
+            for (int second : new int[]{0, 60, 120, 180, 240}) {
                 when(clock.instant()).thenReturn(start.plusSeconds(second));
                 evControlService.handleChargerState(waiting(T1));
             }
