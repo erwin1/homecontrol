@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -50,15 +52,17 @@ public class MetricsLoggerTest {
 
     @Test
     void failedReload_keepsPreviousDataAndReloadsTheRest() throws IOException {
-        Path pv = write("total_power_pv_kwh_2026.csv", "2026-01-01T00:00:00+0100,1000\n2026-01-01T01:00:00+0100,2000\n");
+        //the file of a past year is not read again
+        int year = ZonedDateTime.now(ZoneId.of("Europe/Brussels")).getYear();
+        Path pv = write("total_power_pv_kwh_" + year + ".csv", "2026-01-01T00:00:00+0100,1000\n2026-01-01T01:00:00+0100,2000\n");
         MetricsLogger logger = create(Optional.of(dir.toString()));
         assertEquals(1, logger.getPv().size());
 
         //a directory cannot be read as a file
         Files.delete(pv);
         Files.createDirectory(pv);
-        write("battery_power_import_kwh_2026.csv", "2026-01-01T00:00:00+0100,1\n2026-01-01T01:00:00+0100,2\n");
-        logger.readFiles(2026);
+        write("battery_power_import_kwh_" + year + ".csv", "2026-01-01T00:00:00+0100,1\n2026-01-01T01:00:00+0100,2\n");
+        logger.readFiles(year);
 
         assertEquals(1, logger.getPv().size());
         assertEquals(1, logger.getHomeBatteryImport().size());
